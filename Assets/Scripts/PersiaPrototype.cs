@@ -61,6 +61,8 @@ public class PersiaPrototype : MonoBehaviour
     private string message = "پایگاه خود را گسترش دهید";
     private float resourceTimer;
     private float trainingTimer;
+    private float goldFraction;
+    private float waterFraction;
     private Camera gameCamera;
     private Material groundMaterial;
 
@@ -187,7 +189,8 @@ public class PersiaPrototype : MonoBehaviour
     private void HandleWorldInput()
     {
         if (!Input.GetMouseButtonDown(0)) return;
-        if (Event.current != null) return;
+        // Ignore clicks inside the left-side GUI panel.
+        if (Input.mousePosition.x < 300f) return;
 
         Ray ray = gameCamera.ScreenPointToRay(Input.mousePosition);
         RaycastHit hit;
@@ -225,8 +228,14 @@ public class PersiaPrototype : MonoBehaviour
             goldRate += def.goldPerMinute * item.level;
             waterRate += def.waterPerMinute * item.level;
         }
-        gold += Mathf.RoundToInt(goldRate / 60f);
-        lifeWater += Mathf.RoundToInt(waterRate / 60f);
+        goldFraction += goldRate / 60f;
+        waterFraction += waterRate / 60f;
+        int earnedGold = Mathf.FloorToInt(goldFraction);
+        int earnedWater = Mathf.FloorToInt(waterFraction);
+        gold += earnedGold;
+        lifeWater += earnedWater;
+        goldFraction -= earnedGold;
+        waterFraction -= earnedWater;
     }
 
     private void PlaceInitialBuilding(string type, int x, int z)
