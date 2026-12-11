@@ -28,7 +28,7 @@ public static class PersiaAndroidBuild
         PlayerSettings.productName = "Persia Strategy";
         PlayerSettings.bundleVersion = "0.1.0";
         PlayerSettings.Android.bundleVersionCode = 1;
-        PlayerSettings.Android.minSdkVersion = Android最低Sdk();
+        PlayerSettings.Android.minSdkVersion = MinimumAndroidSdkVersion();
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
         PlayerSettings.runInBackground = false;
@@ -49,7 +49,7 @@ public static class PersiaAndroidBuild
             Debug.LogError("Android build failed. Check the Unity Console and Android Build Support modules.");
     }
 
-    private static AndroidSdkVersions Android最低Sdk()
+    private static AndroidSdkVersions MinimumAndroidSdkVersion()
     {
         return AndroidSdkVersions.AndroidApiLevel23;
     }
