@@ -370,6 +370,16 @@ public class PersiaPrototype : MonoBehaviour
         SaveGame();
     }
 
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused) SaveGame();
+    }
+
+    private void OnApplicationQuit()
+    {
+        SaveGame();
+    }
+
     private void SaveGame()
     {
         SaveData data = new SaveData();
