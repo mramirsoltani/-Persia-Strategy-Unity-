@@ -20,5 +20,10 @@
 *.mdb
 *.opendb
 *.VC.db
+
+# Godot generated folders
+.godot/
+.import/
+
 .DS_Store
 Thumbs.db
