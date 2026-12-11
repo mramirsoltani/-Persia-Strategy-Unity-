@@ -188,11 +188,29 @@ public class PersiaPrototype : MonoBehaviour
 
     private void HandleWorldInput()
     {
-        if (!Input.GetMouseButtonDown(0)) return;
-        // Ignore clicks inside the left-side GUI panel.
-        if (Input.mousePosition.x < 300f) return;
+        // Mouse support for the Editor and touch support for Android phones.
+        if (Input.touchCount > 0)
+        {
+            for (int i = 0; i < Input.touchCount; i++)
+            {
+                Touch touch = Input.GetTouch(i);
+                if (touch.phase == TouchPhase.Began)
+                    ProcessWorldTap(touch.position);
+            }
+            return;
+        }
 
-        Ray ray = gameCamera.ScreenPointToRay(Input.mousePosition);
+        if (Input.GetMouseButtonDown(0))
+            ProcessWorldTap(Input.mousePosition);
+    }
+
+    private void ProcessWorldTap(Vector2 screenPosition)
+    {
+        // The left HUD panel owns its own touches/clicks.
+        float panelWidth = Mathf.Min(300f, Screen.width * 0.42f);
+        if (screenPosition.x < panelWidth) return;
+
+        Ray ray = gameCamera.ScreenPointToRay(screenPosition);
         RaycastHit hit;
         if (!Physics.Raycast(ray, out hit, 100f)) return;
 
@@ -418,7 +436,11 @@ public class PersiaPrototype : MonoBehaviour
         GUI.skin.button.fontSize = 14;
         GUI.skin.label.fontSize = 15;
 
-        GUILayout.BeginArea(new Rect(12, 12, 275, Screen.height - 24), GUI.skin.box);
+        float uiScale = Mathf.Clamp(Screen.width / 900f, 0.78f, 1.25f);
+        Matrix4x4 oldMatrix = GUI.matrix;
+        GUI.matrix = Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
+        float panelWidth = Mathf.Min(300f, Screen.width * 0.42f) / uiScale;
+        GUILayout.BeginArea(new Rect(12, 12, panelWidth, (Screen.height - 24) / uiScale), GUI.skin.box);
         GUILayout.Label("PERSIA STRATEGY  |  نسخه آزمایشی");
         GUILayout.Space(6);
         GUILayout.Label("سکه: " + gold + "       آب حیات: " + lifeWater);
@@ -440,6 +462,7 @@ public class PersiaPrototype : MonoBehaviour
         GUILayout.Label(message, GUILayout.Height(48));
         GUILayout.Label("برای انتخاب ساختمان یا ساخت، روی زمین کلیک کنید.");
         GUILayout.EndArea();
+        GUI.matrix = oldMatrix;
     }
 
     private void DrawBuildButton(string label, string type)
