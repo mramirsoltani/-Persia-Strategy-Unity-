@@ -22,3 +22,12 @@
 - راهنمای اجرا و محدودیت‌ها در `docs/UNITY_SETUP.md` ثبت شد.
 - اصلاح: تولید منابع کسری حفظ می‌شود تا نرخ‌های کمتر از یک واحد در ثانیه از بین نروند؛ کلیک روی پنل رابط کاربری نیز وارد کنترل زمین نمی‌شود.
 - وضعیت آزمون: هنوز در Unity Editor کامپایل/اجرا نشده؛ بنابراین این commit را نباید نسخه تست‌شده یا APK نهایی تلقی کرد.
+
+
+## 2026-12-11 — Unity project and CI packaging
+- فایل نسخه Unity در `ProjectSettings/ProjectVersion.txt` و فهرست پکیج‌ها در `Packages/manifest.json` اضافه شد تا مخزن به ساختار پروژه Unity نزدیک شود.
+- Workflow ساخت APK در `.github/workflows/android-apk.yml` اضافه شد؛ از Unity 2022.3.62f1 و GameCI استفاده می‌کند و APK را به‌صورت Artifact ذخیره می‌کند.
+- راهنمای افزودن Secret خصوصی `UNITY_LICENSE` در `docs/GITHUB_ACTIONS_BUILD.md` ثبت شد.
+- اجرای GitHub Actions برای commit بررسی‌شده در دسترس نبود/هیچ run قابل مشاهده‌ای برنگشت؛ بنابراین هیچ APK یا build موفقی تأیید نشده است.
+- برای اجرای واقعی CI باید Secret معتبر Unity توسط مالک مخزن تنظیم و workflow از تب Actions اجرا شود.
+- محدوده فعلی هنوز prototype است، نه بازی کامل: نبرد زنده، AI کامل، دارایی هنری نهایی و آنلاین پیاده‌سازی نشده‌اند.
