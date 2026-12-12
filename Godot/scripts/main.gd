@@ -30,6 +30,7 @@ var army_label: Label
 var status_label: Label
 
 func _ready() -> void:
+	tree_exiting.connect(_save_game)
 	_load_game()
 	if buildings.is_empty():
 		_add_building("citadel", Vector2i(5, 5), 1)
@@ -135,7 +136,7 @@ func _build_ui() -> void:
 	status_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(status_label)
 	var footer := Label.new()
-	footer.text = "نسخه آزمایشی ۰٫۲  |  منابع، آموزش زمان‌دار و یورش آزمایشی؛ برای ساخت نوع ساختمان را انتخاب کنید."
+	footer.text = "نسخه آزمایشی ۰٫۳  |  تولید آفلاین، صف آموزش و یورش آزمایشی؛ برای ساخت نوع ساختمان را انتخاب کنید."
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(footer)
 
@@ -308,9 +309,9 @@ func _on_tick() -> void:
 		life_water += add_water
 		gold_fraction -= add_gold
 		water_fraction -= add_water
+		_save_game()
 	_advance_training(1)
 	_refresh_stats()
-	_save_game()
 
 func _refresh_stats() -> void:
 	if is_instance_valid(gold_label):
