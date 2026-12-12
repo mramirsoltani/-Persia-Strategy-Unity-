@@ -47,3 +47,10 @@
 - متغیرهای مسیر SDK به سطح job در workflow منتقل شدند تا در همه مراحل در دسترس باشند.
 - تنظیم ETC2/ASTC نیز در project.godot باقی مانده است.
 - نتیجه باید با اجرای جدید workflow بررسی شود؛ هنوز APK موفق تأیید نشده است.
+
+## 2026-12-12 — تکمیل پیش‌نیازهای Android SDK در CI
+- لاگ اجرای شماره 8 دوباره بررسی شد: نصب Java/SDK/Godot و import پروژه موفق بود، اما export به‌علت خطای پیکربندی Android متوقف شد.
+- مستندات رسمی Godot 4.3 نشان می‌دهد علاوه بر Platform 34 و Build Tools 34، نصب NDK r23c و CMake 3.10.2 نیز برای آماده‌سازی SDK لازم است.
+- workflow اصلاح شد تا SDK manager با مسیر صریح SDK اجرا شود و Platform Tools، Command-line Tools، NDK و CMake را نصب کند.
+- پیش از export وجود adb، apksigner، NDK و CMake بررسی می‌شود؛ در مرحله export نیز متغیرهای رسمی امضای debug به Godot داده می‌شوند و وجود APK غیرخالی کنترل می‌شود.
+- این commit باید اجرای CI جدید را فعال کند؛ تا پایان اجرای موفق و وجود Artifact، APK آماده اعلام نمی‌شود.
