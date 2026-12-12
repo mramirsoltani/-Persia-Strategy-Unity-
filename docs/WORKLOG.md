@@ -31,3 +31,11 @@
 - اجرای GitHub Actions برای commit بررسی‌شده در دسترس نبود/هیچ run قابل مشاهده‌ای برنگشت؛ بنابراین هیچ APK یا build موفقی تأیید نشده است.
 - برای اجرای واقعی CI باید Secret معتبر Unity توسط مالک مخزن تنظیم و workflow از تب Actions اجرا شود.
 - محدوده فعلی هنوز prototype است، نه بازی کامل: نبرد زنده، AI کامل، دارایی هنری نهایی و آنلاین پیاده‌سازی نشده‌اند.
+
+
+## 2026-12-12 — اصلاح اعتبارسنجی خروجی Android در Godot
+- بررسی اجرای GitHub Actions شماره 8 نشان داد نصب Java، Android SDK، Godot 4.3، export templates و import پروژه موفق بوده است.
+- شکست در مرحله Export Android رخ داده و به خطای تنظیمات preset ختم شده است.
+- علت محتمل و شناخته‌شده در Godot 4.3: غیرفعال بودن واردسازی فشرده‌سازی بافت ETC2/ASTC برای خروجی Android.
+- تنظیم `textures/vram_compression/import_etc2_astc=true` به `Godot/project.godot` افزوده شد.
+- اجرای بعدی باید نتیجه این اصلاح را تأیید کند؛ تا زمان موفقیت export و وجود Artifact، APK آماده اعلام نمی‌شود.
