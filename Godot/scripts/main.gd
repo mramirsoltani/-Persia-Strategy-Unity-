@@ -29,7 +29,6 @@ var status_label: Label
 var action_box: HBoxContainer
 
 func _ready() -> void:
-	get_tree().root.content_scale_size = Vector2i(1280, 720)
 	_load_game()
 	if buildings.is_empty():
 		_add_building("citadel", Vector2i(5, 5), 1)
@@ -63,29 +62,37 @@ func _build_ui() -> void:
 	root.add_child(header)
 	var title := Label.new()
 	title.text = "⚔  فرمانروایی پارس"
-	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_font_size_override("font_size", 26)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 8)
+	root.add_child(stats)
 	gold_label = _stat_label()
 	water_label = _stat_label()
 	army_label = _stat_label()
-	header.add_child(gold_label)
-	header.add_child(water_label)
-	header.add_child(army_label)
-
+	stats.add_child(gold_label)
+	stats.add_child(water_label)
+	stats.add_child(army_label)
 	var separator := HSeparator.new()
 	root.add_child(separator)
-	var body := HBoxContainer.new()
+	var wide_layout := get_viewport_rect().size.x >= 900.0
+	var body: BoxContainer = HBoxContainer.new() if wide_layout else VBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(body)
 
 	var board_panel := PanelContainer.new()
 	board_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	board_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if not wide_layout:
+		board_panel.custom_minimum_size.y = 390
 	body.add_child(board_panel)
 	var board_scroll := ScrollContainer.new()
 	board_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	board_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	board_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	board_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	board_panel.add_child(board_scroll)
 	grid = GridContainer.new()
 	grid.columns = GRID_SIZE
@@ -94,27 +101,36 @@ func _build_ui() -> void:
 	board_scroll.add_child(grid)
 
 	var side := VBoxContainer.new()
-	side.custom_minimum_size.x = 280
+	if wide_layout:
+		side.custom_minimum_size.x = 280
+	else:
+		side.custom_minimum_size.y = 250
 	body.add_child(side)
 	var side_title := Label.new()
 	side_title.text = "ساخت و مدیریت"
 	side_title.add_theme_font_size_override("font_size", 22)
 	side.add_child(side_title)
-	_add_action(side, "معدن سکه  ·  120", func(): _choose_build("mine"))
-	_add_action(side, "آب‌انبار  ·  100", func(): _choose_build("well"))
-	_add_action(side, "لشکرگاه  ·  160", func(): _choose_build("barracks"))
-	_add_action(side, "برج کمانداران  ·  210", func(): _choose_build("tower"))
-	_add_action(side, "دیوار خشتی  ·  25", func(): _choose_build("wall"))
-	_add_action(side, "ارتقای ساختمان انتخابی", _upgrade_selected)
-	_add_action(side, "آموزش سرباز  ·  30 آب", _train_troop)
-	_add_action(side, "لغو حالت ساخت", _cancel_build)
+	var actions := GridContainer.new()
+	actions.columns = 1 if wide_layout else 2
+	actions.add_theme_constant_override("h_separation", 6)
+	actions.add_theme_constant_override("v_separation", 6)
+	side.add_child(actions)
+	_add_action(actions, "معدن سکه · 120", func(): _choose_build("mine"))
+	_add_action(actions, "آب‌انبار · 100", func(): _choose_build("well"))
+	_add_action(actions, "لشکرگاه · 160", func(): _choose_build("barracks"))
+	_add_action(actions, "برج کمانداران · 210", func(): _choose_build("tower"))
+	_add_action(actions, "دیوار خشتی · 25", func(): _choose_build("wall"))
+	_add_action(actions, "ارتقای ساختمان", _upgrade_selected)
+	_add_action(actions, "آموزش سرباز · 30 آب", _train_troop)
+	_add_action(actions, "یورش آزمایشی", _raid)
+	_add_action(actions, "لغو ساخت", _cancel_build)
 	status_label = Label.new()
 	status_label.text = status_text
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(status_label)
 	var footer := Label.new()
-	footer.text = "نسخه آزمایشی آفلاین ۰٫۱  |  برای ساخت، نوع ساختمان را انتخاب و خانه خالی را لمس کنید."
+	footer.text = "نسخه آزمایشی ۰٫۲  |  منابع، آموزش زمان‌دار و یورش آزمایشی؛ برای ساخت نوع ساختمان را انتخاب کنید."
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(footer)
 
@@ -123,11 +139,12 @@ func _stat_label() -> Label:
 	label.add_theme_font_size_override("font_size", 19)
 	return label
 
-func _add_action(parent: VBoxContainer, caption: String, callback: Callable) -> void:
+func _add_action(parent: Control, caption: String, callback: Callable) -> void:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(260, 42)
+	button.custom_minimum_size = Vector2(0, 42)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	button.pressed.connect(callback)
 	parent.add_child(button)
 
@@ -140,7 +157,8 @@ func _refresh_grid() -> void:
 		for x in range(GRID_SIZE):
 			var cell := Vector2i(x, y)
 			var button := Button.new()
-			button.custom_minimum_size = Vector2(58, 48)
+			var cell_size := 48.0 if get_viewport_rect().size.x < 700.0 else 58.0
+			button.custom_minimum_size = Vector2(cell_size, cell_size)
 			button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			var item := _building_at(cell)
@@ -220,12 +238,44 @@ func _upgrade_selected() -> void:
 	_save_game()
 
 func _train_troop() -> void:
+	var has_barracks := false
+	for item in buildings:
+		if str(item.type) == "barracks":
+			has_barracks = true
+			break
+	if not has_barracks:
+		_set_status("برای آموزش سرباز ابتدا لشکرگاه بسازید.")
+		return
 	if life_water < 30:
 		_set_status("آب حیات کافی نیست.")
 		return
 	life_water -= 30
-	training_left += 1
-	_set_status("یک سرباز به صف آموزش اضافه شد.")
+	training_left += 30
+	_set_status("یک سرباز به صف آموزش اضافه شد؛ زمان آموزش ۳۰ ثانیه است.")
+	_refresh_stats()
+	_save_game()
+
+func _raid() -> void:
+	if troops <= 0:
+		_set_status("برای یورش دست‌کم یک سرباز آموزش دهید.")
+		return
+	var defense := 35
+	for item in buildings:
+		if str(item.type) == "tower":
+			defense += 25 * int(item.level)
+	var attack_power := troops * 18
+	if attack_power >= defense:
+		var reward_gold := 100 + troops * 12
+		var reward_water := 35 + troops * 4
+		gold += reward_gold
+		life_water += reward_water
+		var losses := mini(troops, maxi(1, int(ceil(float(defense) / 45.0))))
+		troops -= losses
+		_set_status("پیروزی در یورش! غنیمت: %d سکه و %d آب حیات." % [reward_gold, reward_water])
+	else:
+		var losses := mini(troops, maxi(1, int(ceil(float(defense - attack_power) / 25.0))))
+		troops -= losses
+		_set_status("یورش ناموفق بود؛ %d سرباز از دست رفت." % losses)
 	_refresh_stats()
 	_save_game()
 
