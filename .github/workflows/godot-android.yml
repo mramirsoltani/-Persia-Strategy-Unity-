@@ -71,13 +71,14 @@ jobs:
 
       - name: Export Android APK
         run: |
-          mkdir -p Builds/Android
+          mkdir -p Godot/Builds/Android
           godot --headless --path Godot --export-debug "Android" Builds/Android/PersiaStrategy.apk
+          test -s Godot/Builds/Android/PersiaStrategy.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: PersiaStrategy-Android-APK
-          path: Builds/Android/PersiaStrategy.apk
+          path: Godot/Builds/Android/PersiaStrategy.apk
           if-no-files-found: error
           retention-days: 14
