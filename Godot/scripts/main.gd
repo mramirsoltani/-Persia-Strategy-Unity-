@@ -14,6 +14,8 @@ var gold := 650
 var life_water := 350
 var troops := 0
 var training_left := 0
+var training_queue := 0
+var last_save_unix := 0
 var buildings: Array[Dictionary] = []
 var selected_cell := Vector2i(-1, -1)
 var build_mode := ""
@@ -26,7 +28,6 @@ var gold_label: Label
 var water_label: Label
 var army_label: Label
 var status_label: Label
-var action_box: HBoxContainer
 
 func _ready() -> void:
 	_load_game()
@@ -49,14 +50,17 @@ func _build_ui() -> void:
 	bg.color = Color("#252d26")
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_right", 14)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 12)
+	add_child(margin)
 	var root := VBoxContainer.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_theme_constant_override("separation", 10)
-	root.add_theme_constant_override("margin_left", 18)
-	root.add_theme_constant_override("margin_right", 18)
-	root.add_theme_constant_override("margin_top", 14)
-	root.add_theme_constant_override("margin_bottom", 14)
-	add_child(root)
+	margin.add_child(root)
+	var wide_layout := get_viewport_rect().size.x >= 900.0
 
 	var header := HBoxContainer.new()
 	root.add_child(header)
@@ -65,8 +69,10 @@ func _build_ui() -> void:
 	title.add_theme_font_size_override("font_size", 26)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
-	var stats := HBoxContainer.new()
-	stats.add_theme_constant_override("separation", 8)
+	var stats := GridContainer.new()
+	stats.columns = 3 if wide_layout else 2
+	stats.add_theme_constant_override("h_separation", 8)
+	stats.add_theme_constant_override("v_separation", 4)
 	root.add_child(stats)
 	gold_label = _stat_label()
 	water_label = _stat_label()
@@ -76,7 +82,6 @@ func _build_ui() -> void:
 	stats.add_child(army_label)
 	var separator := HSeparator.new()
 	root.add_child(separator)
-	var wide_layout := get_viewport_rect().size.x >= 900.0
 	var body: BoxContainer = HBoxContainer.new() if wide_layout else VBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -250,8 +255,11 @@ func _train_troop() -> void:
 		_set_status("آب حیات کافی نیست.")
 		return
 	life_water -= 30
-	training_left += 30
-	_set_status("یک سرباز به صف آموزش اضافه شد؛ زمان آموزش ۳۰ ثانیه است.")
+	if training_left <= 0:
+		training_left = 30
+	else:
+		training_queue += 1
+	_set_status("سرباز به صف آموزش اضافه شد؛ زمان هر سرباز ۳۰ ثانیه است.")
 	_refresh_stats()
 	_save_game()
 
@@ -300,11 +308,7 @@ func _on_tick() -> void:
 		life_water += add_water
 		gold_fraction -= add_gold
 		water_fraction -= add_water
-	if training_left > 0:
-		training_left -= 1
-		if training_left == 0:
-			troops += 1
-			_set_status("آموزش یک سرباز کامل شد.")
+	_advance_training(1)
 	_refresh_stats()
 	_save_game()
 
@@ -312,7 +316,7 @@ func _refresh_stats() -> void:
 	if is_instance_valid(gold_label):
 		gold_label.text = "  سکه: " + str(gold) + "  "
 		water_label.text = "  آب حیات: " + str(life_water) + "  "
-		army_label.text = "  سپاه: " + str(troops) + "  صف: " + str(training_left)
+		army_label.text = "سپاه: " + str(troops) + " | آموزش: " + str(training_left) + "ث | منتظر: " + str(training_queue)
 
 func _set_status(value: String) -> void:
 	status_text = value
@@ -320,7 +324,8 @@ func _set_status(value: String) -> void:
 		status_label.text = value
 
 func _save_game() -> void:
-	var data := {"gold": gold, "water": life_water, "troops": troops, "training": training_left, "buildings": buildings}
+	last_save_unix = int(Time.get_unix_time_from_system())
+	var data := {"gold": gold, "water": life_water, "troops": troops, "training": training_left, "training_queue": training_queue, "gold_fraction": gold_fraction, "water_fraction": water_fraction, "last_save_unix": last_save_unix, "buildings": buildings}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(data))
@@ -338,6 +343,52 @@ func _load_game() -> void:
 	life_water = int(parsed.get("water", life_water))
 	troops = int(parsed.get("troops", 0))
 	training_left = int(parsed.get("training", 0))
+	training_queue = int(parsed.get("training_queue", 0))
+	gold_fraction = float(parsed.get("gold_fraction", 0.0))
+	water_fraction = float(parsed.get("water_fraction", 0.0))
+	last_save_unix = int(parsed.get("last_save_unix", 0))
 	var loaded = parsed.get("buildings", [])
 	if typeof(loaded) == TYPE_ARRAY:
 		buildings.assign(loaded)
+	_apply_offline_progress()
+
+
+func _advance_training(seconds: int) -> void:
+	var remaining := maxi(0, seconds)
+	while remaining > 0 and (training_left > 0 or training_queue > 0):
+		if training_left <= 0:
+			training_left = 30
+		var spent := mini(remaining, training_left)
+		training_left -= spent
+		remaining -= spent
+		if training_left == 0:
+			troops += 1
+			if training_queue > 0:
+				training_queue -= 1
+				training_left = 30
+			_set_status("آموزش یک سرباز کامل شد.")
+
+func _apply_offline_progress() -> void:
+	if last_save_unix <= 0:
+		return
+	var now := int(Time.get_unix_time_from_system())
+	var offline_seconds := clampi(now - last_save_unix, 0, 28800)
+	if offline_seconds <= 0:
+		return
+	for item in buildings:
+		var kind := str(item.get("type", ""))
+		if BUILDINGS.has(kind):
+			var rate_per_minute := float(BUILDINGS[kind].get("rate", 0)) * float(item.get("level", 1))
+			var produced := rate_per_minute * float(offline_seconds) / 60.0
+			if kind == "mine":
+				gold_fraction += produced
+			elif kind == "well":
+				water_fraction += produced
+	var earned_gold := int(gold_fraction)
+	var earned_water := int(water_fraction)
+	gold += earned_gold
+	life_water += earned_water
+	gold_fraction -= earned_gold
+	water_fraction -= earned_water
+	_advance_training(offline_seconds)
+	_set_status("تولید منابع و آموزش در زمان غیبت محاسبه شد (%d دقیقه)." % int(offline_seconds / 60))
