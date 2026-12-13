@@ -41,6 +41,8 @@ var iron := 0
 var inventory: Dictionary = {"wood_crate":2,"stone_crate":1,"iron_crate":1,"food_crate":1,"peace_8":1}
 var active_shield_until := 0
 var panel_mode := "build"
+var market_page := 0
+var inventory_page := 0
 var buildings: Array[Dictionary] = []
 var slots: Array[Vector2] = []
 var selected := -1
@@ -359,19 +361,33 @@ func _draw_build_options(panel: Rect2) -> void:
 	ui_buttons.append({"rect":cancel,"action":"cancel"})
 
 func _draw_inventory_panel(panel: Rect2) -> void:
-	draw_string(font,Vector2(panel.position.x+10,panel.position.y+69),"موجودی منابع: چوب %d | سنگ %d" % [wood,stone],HORIZONTAL_ALIGNMENT_LEFT,180,11,Color("#f2dfb6"))
+	draw_string(font,Vector2(panel.position.x+10,panel.position.y+69),"منابع: چوب %d | سنگ %d" % [wood,stone],HORIZONTAL_ALIGNMENT_LEFT,180,11,Color("#f2dfb6"))
 	draw_string(font,Vector2(panel.position.x+10,panel.position.y+85),"آهن %d | غذا %d" % [iron,food],HORIZONTAL_ALIGNMENT_LEFT,180,11,Color("#f2dfb6"))
-	var y := panel.position.y+96
+	var ids: Array[String] = []
 	for item_id in INVENTORY_ITEMS.keys():
-		var count := int(inventory.get(item_id,0))
-		if count<=0: continue
-		var r := Rect2(panel.position.x+8,y,186,29)
+		if int(inventory.get(item_id,0))>0: ids.append(str(item_id))
+	var page_count := maxi(1,int(ceil(float(ids.size())/5.0)))
+	inventory_page=clampi(inventory_page,0,page_count-1)
+	var first := inventory_page*5
+	var last := mini(first+5,ids.size())
+	var y := panel.position.y+96
+	for i in range(first,last):
+		var item_id := ids[i]
+		var r := Rect2(panel.position.x+8,y,186,27)
 		draw_rect(r,Color("#344638"),true)
-		var label := str(INVENTORY_ITEMS[item_id].name)
-		draw_string(font,r.position+Vector2(5,12),label,HORIZONTAL_ALIGNMENT_LEFT,176,10,Color("#f1e4c7"))
-		draw_string(font,r.position+Vector2(5,25),"تعداد: %d" % count,HORIZONTAL_ALIGNMENT_LEFT,80,10,Color("#e6cf9b"))
+		draw_string(font,r.position+Vector2(5,12),str(INVENTORY_ITEMS[item_id].name),HORIZONTAL_ALIGNMENT_LEFT,176,10,Color("#f1e4c7"))
+		draw_string(font,r.position+Vector2(5,24),"تعداد: %d" % int(inventory[item_id]),HORIZONTAL_ALIGNMENT_LEFT,80,10,Color("#e6cf9b"))
 		ui_buttons.append({"rect":r,"action":"use_item","item_id":item_id})
-		y += 32
+		y += 29
+	var prev := Rect2(panel.position.x+8,panel.end.y-55,42,21)
+	var next := Rect2(panel.position.x+151,panel.end.y-55,42,21)
+	draw_rect(prev,Color("#435546"),true)
+	draw_rect(next,Color("#435546"),true)
+	draw_string(font,prev.position+Vector2(14,15),"‹",HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color.WHITE)
+	draw_string(font,next.position+Vector2(14,15),"›",HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color.WHITE)
+	draw_string(font,Vector2(panel.position.x+57,panel.end.y-40),"%d / %d" % [inventory_page+1,page_count],HORIZONTAL_ALIGNMENT_CENTER,87,10,Color("#f2dfb6"))
+	ui_buttons.append({"rect":prev,"action":"inventory_prev"})
+	ui_buttons.append({"rect":next,"action":"inventory_next"})
 	if active_shield_until>Time.get_unix_time_from_system():
 		var remain := int(active_shield_until-Time.get_unix_time_from_system())
 		draw_string(font,Vector2(panel.position.x+10,panel.end.y-13),"سپر فعال: "+_format_duration(remain),HORIZONTAL_ALIGNMENT_LEFT,180,11,Color("#9dd6e0"))
@@ -380,8 +396,15 @@ func _draw_inventory_panel(panel: Rect2) -> void:
 
 func _draw_market_panel(panel: Rect2) -> void:
 	draw_string(font,Vector2(panel.position.x+10,panel.position.y+68),"سکه بازار: %d" % coins,HORIZONTAL_ALIGNMENT_LEFT,180,13,Color("#f2dfb6"))
+	var ids: Array[String] = []
+	for item_id in INVENTORY_ITEMS.keys(): ids.append(str(item_id))
+	var page_count := int(ceil(float(ids.size())/6.0))
+	market_page=clampi(market_page,0,page_count-1)
+	var first := market_page*6
+	var last := mini(first+6,ids.size())
 	var y := panel.position.y+78
-	for item_id in INVENTORY_ITEMS.keys():
+	for i in range(first,last):
+		var item_id := ids[i]
 		var item: Dictionary = INVENTORY_ITEMS[item_id]
 		var r := Rect2(panel.position.x+8,y,186,27)
 		draw_rect(r,Color("#344638"),true)
@@ -389,6 +412,15 @@ func _draw_market_panel(panel: Rect2) -> void:
 		draw_string(font,r.position+Vector2(5,24),"خرید: %d سکه" % int(item.price),HORIZONTAL_ALIGNMENT_LEFT,100,10,Color("#e6cf9b"))
 		ui_buttons.append({"rect":r,"action":"buy_item","item_id":item_id})
 		y += 29
+	var prev := Rect2(panel.position.x+8,panel.end.y-27,42,20)
+	var next := Rect2(panel.position.x+151,panel.end.y-27,42,20)
+	draw_rect(prev,Color("#435546"),true)
+	draw_rect(next,Color("#435546"),true)
+	draw_string(font,prev.position+Vector2(14,15),"‹",HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color.WHITE)
+	draw_string(font,next.position+Vector2(14,15),"›",HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color.WHITE)
+	draw_string(font,Vector2(panel.position.x+57,panel.end.y-13),"%d / %d" % [market_page+1,page_count],HORIZONTAL_ALIGNMENT_CENTER,87,10,Color("#f2dfb6"))
+	ui_buttons.append({"rect":prev,"action":"market_prev"})
+	ui_buttons.append({"rect":next,"action":"market_next"})
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
@@ -430,6 +462,10 @@ func _handle_tap(pos: Vector2) -> void:
 				_use_inventory_item(str(item.item_id))
 			elif item.action=="buy_item":
 				_buy_market_item(str(item.item_id))
+			elif item.action=="inventory_prev": inventory_page=maxi(0,inventory_page-1)
+			elif item.action=="inventory_next": inventory_page+=1
+			elif item.action=="market_prev": market_page=maxi(0,market_page-1)
+			elif item.action=="market_next": market_page+=1
 			elif item.action=="page_prev":
 				build_page=maxi(0,build_page-1)
 			elif item.action=="page_next":
