@@ -17,6 +17,7 @@ const DATA := {
 "stable":{"name":"اصطبل","cost":130,"income":0,"accent":Color("#98704c")},
 "workshop":{"name":"کارگاه مهندسی","cost":160,"income":0,"accent":Color("#777c78")},
 "library":{"name":"کتابخانه","cost":190,"income":0,"accent":Color("#5d8790")},
+"troop_academy":{"name":"دانشگاه فنون جنگ","cost":220,"income":0,"accent":Color("#b28a52")},
 "watchtower":{"name":"برج دیدبانی","cost":170,"income":0,"accent":Color("#9a9585")}
 }
 var gold := 900
@@ -230,6 +231,12 @@ func _draw_generic(top: Vector2,a: Color,kind: String,level: int) -> void:
 			draw_rect(Rect2(top+Vector2(-16,3)*zoom,Vector2(32,wall_h)),mat)
 			draw_rect(Rect2(top+Vector2(7,-18)*zoom,Vector2(5,18)*zoom),Color("#77756d"))
 			draw_circle(top+Vector2(9,-20)*zoom,3*zoom,Color("#a8a398"))
+		"troop_academy":
+			draw_colored_polygon(PackedVector2Array([top+Vector2(-19,4)*zoom,top+Vector2(-15,-12)*zoom,top+Vector2(0,-19)*zoom,top+Vector2(15,-12)*zoom,top+Vector2(19,4)*zoom]),a)
+			draw_rect(Rect2(top+Vector2(-16,4)*zoom,Vector2(32,wall_h)),mat)
+			draw_rect(Rect2(top+Vector2(-5,8)*zoom,Vector2(10,wall_h-5*zoom)),Color("#44372b"))
+			draw_line(top+Vector2(-11,7)*zoom,top+Vector2(11,7)*zoom,Color("#e4d3a6"),2*zoom)
+			for side in [-1.0,1.0]: draw_circle(top+Vector2(side*11,-3)*zoom,2.5*zoom,Color("#d8b66d"))
 		"library":
 			draw_colored_polygon(PackedVector2Array([top+Vector2(-17,3)*zoom,top+Vector2(-12,-10)*zoom,top+Vector2(12,-10)*zoom,top+Vector2(17,3)*zoom]),a)
 			draw_rect(Rect2(top+Vector2(-15,3)*zoom,Vector2(30,wall_h)),mat)
@@ -281,7 +288,7 @@ func _draw_build_panel(size: Vector2) -> void:
 	var panel := Rect2(size.x-214,78,202,panel_h)
 	draw_rect(panel,Color("#17251f",0.96),true)
 	draw_string(font,Vector2(panel.position.x+14,panel.position.y+26),"ساخت و مدیریت",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("#f2dfb6"))
-	var kinds := ["gold_mine","life_spring","lumber","farm","granary","treasury","barracks","forge","training","stable","workshop","library","watchtower"]
+	var kinds := ["gold_mine","life_spring","lumber","farm","granary","treasury","barracks","forge","training","stable","workshop","library","troop_academy","watchtower"]
 	var page_count := int(ceil(float(kinds.size())/4.0))
 	build_page = clampi(build_page,0,page_count-1)
 	ui_buttons.clear()
