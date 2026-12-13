@@ -90,7 +90,7 @@ func _process(delta: float) -> void:
 		if gold_tick >= 60.0:
 			gold_tick = 0.0
 			for b in buildings:
-				if b.kind == "gold_mine": gold += maxi(1,int(b.level)/3)
+				if b.kind == "gold_mine": gold += maxi(1,int(float(b.level)/3.0))
 		_save_game()
 	if active_shield_until > 0 and Time.get_unix_time_from_system() >= active_shield_until:
 		active_shield_until = 0
