@@ -1,0 +1,158 @@
+from __future__ import annotations
+import base64,hashlib,hmac,json,os,secrets,time,uuid
+from datetime import datetime,timedelta,timezone
+from typing import Any
+from fastapi import FastAPI,Depends,Header,HTTPException
+from fastapi.security import HTTPBearer,HTTPAuthorizationCredentials
+from pydantic import BaseModel,EmailStr,Field
+from sqlalchemy import create_engine,select,String,Integer,BigInteger,DateTime,ForeignKey,JSON,UniqueConstraint
+from sqlalchemy.orm import DeclarativeBase,Mapped,mapped_column,Session,sessionmaker
+URL=os.getenv("DATABASE_URL","sqlite:///./persia_dev.db")
+if URL.startswith("postgres://"): URL=URL.replace("postgres://","postgresql+psycopg://",1)
+elif URL.startswith("postgresql://"): URL=URL.replace("postgresql://","postgresql+psycopg://",1)
+SECRET=os.getenv("JWT_SECRET","")
+if os.getenv("APP_ENV")=="production" and len(SECRET)<32: raise RuntimeError("JWT_SECRET must be at least 32 characters")
+if not SECRET: SECRET="LOCAL-ONLY-"+secrets.token_urlsafe(32)
+engine=create_engine(URL,pool_pre_ping=True,connect_args={"check_same_thread":False} if URL.startswith("sqlite") else {})
+SessionLocal=sessionmaker(engine,expire_on_commit=False)
+class Base(DeclarativeBase): pass
+class Player(Base):
+ __tablename__="players"
+ id:Mapped[str]=mapped_column(String(36),primary_key=True,default=lambda:str(uuid.uuid4()))
+ email:Mapped[str]=mapped_column(String(254),unique=True,index=True)
+ password_hash:Mapped[str]=mapped_column(String(256))
+ coins:Mapped[int]=mapped_column(BigInteger,default=500)
+ gold:Mapped[int]=mapped_column(BigInteger,default=0)
+ wood:Mapped[int]=mapped_column(BigInteger,default=0)
+ stone:Mapped[int]=mapped_column(BigInteger,default=0)
+ iron:Mapped[int]=mapped_column(BigInteger,default=0)
+ food:Mapped[int]=mapped_column(BigInteger,default=500)
+ shield_until:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+class Inventory(Base):
+ __tablename__="inventory"
+ __table_args__=(UniqueConstraint("player_id","code",name="uq_inventory_player_code"),)
+ id:Mapped[int]=mapped_column(Integer,primary_key=True)
+ player_id:Mapped[str]=mapped_column(ForeignKey("players.id"),index=True)
+ code:Mapped[str]=mapped_column(String(40))
+ qty:Mapped[int]=mapped_column(Integer,default=0)
+class Operation(Base):
+ __tablename__="operations"
+ __table_args__=(UniqueConstraint("player_id","key",name="uq_player_idempotency"),)
+ id:Mapped[int]=mapped_column(Integer,primary_key=True)
+ player_id:Mapped[str]=mapped_column(ForeignKey("players.id"),index=True)
+ key:Mapped[str]=mapped_column(String(80))
+ kind:Mapped[str]=mapped_column(String(40))
+ result:Mapped[dict[str,Any]]=mapped_column(JSON)
+ created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
+Base.metadata.create_all(engine)
+app=FastAPI(title="Persia Strategy API",version="0.1.0")
+auth=HTTPBearer(auto_error=False)
+ITEMS={"wood_crate":{"kind":"bundle","resource":"wood","amount":500,"price":90},"stone_crate":{"kind":"bundle","resource":"stone","amount":350,"price":110},"iron_crate":{"kind":"bundle","resource":"iron","amount":200,"price":150},"food_crate":{"kind":"bundle","resource":"food","amount":600,"price":85},"peace_8":{"kind":"shield","hours":8,"price":120},"peace_12":{"kind":"shield","hours":12,"price":165},"peace_24":{"kind":"shield","hours":24,"price":300},"peace_48":{"kind":"shield","hours":48,"price":560},"peace_72":{"kind":"shield","hours":72,"price":800}}
+class Credentials(BaseModel):
+ email:EmailStr
+ password:str=Field(min_length=10,max_length=128)
+class ItemRequest(BaseModel):
+ item_code:str=Field(min_length=1,max_length=40)
+def now(): return datetime.now(timezone.utc)
+def pw_hash(p):
+ salt=secrets.token_bytes(16); d=hashlib.pbkdf2_hmac("sha256",p.encode(),salt,310000)
+ return f"pbkdf2_sha256:{salt.hex()}:{d.hex()}"
+def pw_ok(p,saved):
+ try:
+  scheme,s,d=saved.split(":"); got=hashlib.pbkdf2_hmac("sha256",p.encode(),bytes.fromhex(s),310000).hex()
+  return scheme=="pbkdf2_sha256" and hmac.compare_digest(got,d)
+ except Exception: return False
+def b64(b): return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+def issue(uid):
+ h=b64(b'{"alg":"HS256","typ":"JWT"}'); p=b64(json.dumps({"sub":uid,"exp":int(time.time())+86400},separators=(",",":")).encode())
+ body=h+"."+p; return body+"."+b64(hmac.new(SECRET.encode(),body.encode(),hashlib.sha256).digest())
+def decode(token):
+ try:
+  h,p,s=token.split("."); body=h+"."+p
+  if not hmac.compare_digest(s,b64(hmac.new(SECRET.encode(),body.encode(),hashlib.sha256).digest())): raise ValueError()
+  data=json.loads(base64.urlsafe_b64decode(p+"="*(-len(p)%4)))
+  if int(data["exp"])<=int(time.time()): raise ValueError()
+  return data["sub"]
+ except Exception: raise HTTPException(401,"Invalid or expired token")
+def db_dep():
+ db=SessionLocal()
+ try: yield db
+ finally: db.close()
+def player_dep(c:HTTPAuthorizationCredentials|None=Depends(auth),db:Session=Depends(db_dep)):
+ if not c: raise HTTPException(401,"Bearer token required")
+ p=db.get(Player,decode(c.credentials))
+ if not p: raise HTTPException(401,"Player not found")
+ return p
+def inv_dict(db,uid): return {x.code:x.qty for x in db.scalars(select(Inventory).where(Inventory.player_id==uid)).all() if x.qty>0}
+def state(db,p):
+ sh=p.shield_until
+ if sh and sh.tzinfo is None: sh=sh.replace(tzinfo=timezone.utc)
+ return {"player_id":p.id,"resources":{"coins":p.coins,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"server_time":now().isoformat()}
+def lock_player(db,uid):
+ p=db.scalar(select(Player).where(Player.id==uid).with_for_update()))
+ if not p: raise HTTPException(404,"Player not found")
+ return p
+def prior(db,uid,key):
+ if not key or len(key)>80: raise HTTPException(400,"Valid Idempotency-Key header required")
+ return db.scalar(select(Operation).where(Operation.player_id==uid,Operation.key==key))
+@app.get("/health")
+def health(): return {"status":"ok","server_time":now().isoformat()}
+@app.post("/v1/auth/register",status_code=201)
+def register(body:Credentials,db:Session=Depends(db_dep)):
+ email=body.email.lower().strip()
+ if db.scalar(select(Player).where(Player.email==email)): raise HTTPException(409,"Email already registered")
+ p=Player(email=email,password_hash=pw_hash(body.password)); db.add(p)
+ try: db.commit()
+ except Exception: db.rollback(); raise HTTPException(409,"Account could not be created")
+ return {"access_token":issue(p.id),"token_type":"bearer"}
+@app.post("/v1/auth/login")
+def login(body:Credentials,db:Session=Depends(db_dep)):
+ p=db.scalar(select(Player).where(Player.email==body.email.lower().strip()))
+ if not p or not pw_ok(body.password,p.password_hash): raise HTTPException(401,"Invalid email or password")
+ return {"access_token":issue(p.id),"token_type":"bearer"}
+@app.get("/v1/player/state")
+def player_state(p:Player=Depends(player_dep),db:Session=Depends(db_dep)): return state(db,p)
+@app.get("/v1/market/catalog")
+def catalog(): return {"items":ITEMS}
+def run_item(body,kind,key,p,db):
+ item=ITEMS.get(body.item_code)
+ if not item or item["kind"]!=kind: raise HTTPException(400,"Invalid item type")
+ old=prior(db,p.id,key)
+ if old: return old.result
+ try:
+  p=lock_player(db,p.id); old=prior(db,p.id,key)
+  if old: db.rollback(); return old.result
+  row=db.scalar(select(Inventory).where(Inventory.player_id==p.id,Inventory.code==body.item_code))
+  if not row or row.qty<1: raise HTTPException(400,"Item not in inventory")
+  row.qty-=1
+  if kind=="bundle":
+   res=item["resource"]; setattr(p,res,getattr(p,res)+item["amount"])
+   result={"ok":True,"opened":body.item_code,"added":{res:item["amount"]},"state":state(db,p)}
+  else:
+   sh=p.shield_until
+   if sh and sh.tzinfo is None: sh=sh.replace(tzinfo=timezone.utc)
+   start=sh if sh and sh>now() else now(); p.shield_until=start+timedelta(hours=item["hours"])
+   result={"ok":True,"shield_until":p.shield_until.isoformat(),"state":state(db,p)}
+  db.add(Operation(player_id=p.id,key=key,kind=kind,result=result)); db.commit(); return result
+ except HTTPException: db.rollback(); raise
+ except Exception: db.rollback(); raise HTTPException(409,"Conflict; retry with same idempotency key")
+@app.post("/v1/market/buy")
+def buy(body:ItemRequest,key:str=Header(alias="Idempotency-Key"),p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
+ item=ITEMS.get(body.item_code)
+ if not item: raise HTTPException(404,"Unknown item")
+ old=prior(db,p.id,key)
+ if old: return old.result
+ try:
+  p=lock_player(db,p.id); old=prior(db,p.id,key)
+  if old: db.rollback(); return old.result
+  if p.coins<item["price"]: raise HTTPException(400,"Not enough coins")
+  p.coins-=item["price"]; row=db.scalar(select(Inventory).where(Inventory.player_id==p.id,Inventory.code==body.item_code))
+  if not row: row=Inventory(player_id=p.id,code=body.item_code,qty=0); db.add(row)
+  row.qty+=1; result={"ok":True,"item_code":body.item_code,"quantity":row.qty,"state":state(db,p)}
+  db.add(Operation(player_id=p.id,key=key,kind="buy",result=result)); db.commit(); return result
+ except HTTPException: db.rollback(); raise
+ except Exception: db.rollback(); raise HTTPException(409,"Conflict; retry with same idempotency key")
+@app.post("/v1/inventory/open")
+def open_bundle(body:ItemRequest,key:str=Header(alias="Idempotency-Key"),p:Player=Depends(player_dep),db:Session=Depends(db_dep)): return run_item(body,"bundle",key,p,db)
+@app.post("/v1/inventory/activate-shield")
+def shield(body:ItemRequest,key:str=Header(alias="Idempotency-Key"),p:Player=Depends(player_dep),db:Session=Depends(db_dep)): return run_item(body,"shield",key,p,db)
