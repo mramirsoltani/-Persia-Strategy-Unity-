@@ -35,9 +35,9 @@ var gold := 900
 var coins := 500
 var food := 500
 var water := 400
-var wood := 0
-var stone := 0
-var iron := 0
+var wood := 800
+var stone := 500
+var iron := 120
 var inventory: Dictionary = {"wood_crate":2,"stone_crate":1,"iron_crate":1,"food_crate":1,"peace_8":1}
 var active_shield_until := 0
 var panel_mode := "build"
@@ -55,6 +55,7 @@ var drag_origin := Vector2.ZERO
 var last_pointer := Vector2.ZERO
 var status := "جایگاه خالی را انتخاب کنید؛ هر ساختمان را می‌توانید در هر جایگاه بسازید."
 var tick := 0.0
+var gold_tick := 0.0
 var ui_buttons: Array[Dictionary] = []
 var font: Font
 
@@ -82,9 +83,14 @@ func _process(delta: float) -> void:
 		tick = 0.0
 		for b in buildings:
 			var income := int(DATA.get(str(b.kind),{}).get("income",0))*int(b.level)
-			if b.kind == "gold_mine": gold += income
-			elif b.kind == "life_spring": water += income
-			elif b.kind == "lumber" or b.kind == "farm": food += income
+			if b.kind == "life_spring": water += income
+			elif b.kind == "lumber": wood += income
+			elif b.kind == "farm": food += income
+		gold_tick += 5.0
+		if gold_tick >= 60.0:
+			gold_tick = 0.0
+			for b in buildings:
+				if b.kind == "gold_mine": gold += maxi(1,int(b.level)/3)
 		_save_game()
 	if active_shield_until > 0 and Time.get_unix_time_from_system() >= active_shield_until:
 		active_shield_until = 0
@@ -300,11 +306,12 @@ func draw_ellipse(center: Vector2,radii: Vector2,color: Color) -> void:
 	draw_colored_polygon(pts,color)
 
 func _draw_hud(size: Vector2) -> void:
-	draw_rect(Rect2(12,10,size.x-24,54),Color("#17251f",0.94),true)
-	draw_string(font,Vector2(28,43),"PERSIA  •  فرمانروایی پارس",HORIZONTAL_ALIGNMENT_LEFT,-1,21,Color("#f2dfb6"))
-	draw_string(font,Vector2(size.x-345,43),"طلا %d  |  سکه %d  |  غذا %d" % [gold,coins,food],HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("#f3d48b"))
+	draw_rect(Rect2(12,10,size.x-24,68),Color("#17251f",0.94),true)
+	draw_string(font,Vector2(28,39),"PERSIA  •  فرمانروایی پارس",HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("#f2dfb6"))
+	draw_string(font,Vector2(size.x-430,38),"طلای کمیاب %d  |  سکه %d" % [gold,coins],HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("#f3d48b"))
+	draw_string(font,Vector2(28,65),"چوب %d  |  سنگ %d  |  آهن %d  |  آذوقه %d  |  آب %d" % [wood,stone,iron,food,water],HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#e6d5b5"))
 	if active_shield_until>Time.get_unix_time_from_system():
-		draw_string(font,Vector2(28,66),"سپر صلح: "+_format_duration(int(active_shield_until-Time.get_unix_time_from_system())),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#9dd6e0"))
+		draw_string(font,Vector2(size.x-250,65),"سپر: "+_format_duration(int(active_shield_until-Time.get_unix_time_from_system())),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#9dd6e0"))
 	draw_rect(Rect2(12,size.y-52,size.x-24,40),Color("#17251f",0.94),true)
 	draw_string(font,Vector2(25,size.y-27),status,HORIZONTAL_ALIGNMENT_LEFT,size.x-50,15,Color("#f4e7c9"))
 
@@ -482,12 +489,15 @@ func _handle_tap(pos: Vector2) -> void:
 	if best>=0 and dist_best<58*zoom:
 		var existing := _building_at(best)
 		if not build_kind.is_empty() and existing.is_empty():
-			var cost := int(DATA[build_kind].cost)
-			if gold<cost: status="سکه کافی نیست."
+			var cost := _building_cost(build_kind)
+			if wood<cost.wood or stone<cost.stone or iron<cost.iron:
+				status="منابع کافی نیست؛ چوب %d، سنگ %d و آهن %d لازم است." % [cost.wood,cost.stone,cost.iron]
 			else:
-				gold-=cost
+				wood-=cost.wood
+				stone-=cost.stone
+				iron-=cost.iron
 				_add_building(build_kind,best,1)
-				status="ساختمان در جایگاه انتخابی ساخته شد."
+				status="ساختمان با مصرف منابع ساخته شد."
 				build_kind=""
 		elif not existing.is_empty():
 			selected=best
@@ -506,16 +516,26 @@ func _building_at(slot: int) -> Dictionary:
 func _add_building(kind: String,slot: int,level: int) -> void:
 	buildings.append({"kind":kind,"slot":slot,"level":level})
 
+func _building_cost(kind: String) -> Dictionary:
+	var base := int(DATA.get(kind,{}).get("cost",100))
+	return {"wood":int(ceil(base*0.45)),"stone":int(ceil(base*0.22)) if base>=120 else 0,"iron":int(ceil(base*0.06)) if base>=170 else 0}
+
 func _upgrade_selected() -> void:
 	var b := _building_at(selected)
 	if b.is_empty(): status="ابتدا یک ساختمان را انتخاب کنید."
 	elif int(b.level)>=18: status="این ساختمان به بالاترین سطح رسیده است."
 	else:
-		var cost := 75*int(b.level)
-		if gold<cost: status="برای ارتقا سکه کافی نیست."
+		var lv := int(b.level)
+		var cost_wood := 40*lv
+		var cost_stone := 15*maxi(0,lv-2)
+		var cost_iron := 5*maxi(0,lv-6)
+		if wood<cost_wood or stone<cost_stone or iron<cost_iron:
+			status="برای ارتقا منابع کافی نیست؛ چوب %d، سنگ %d و آهن %d لازم است." % [cost_wood,cost_stone,cost_iron]
 		else:
-			gold-=cost
-			b.level=int(b.level)+1
+			wood-=cost_wood
+			stone-=cost_stone
+			iron-=cost_iron
+			b.level=lv+1
 			status="%s به سطح %d ارتقا یافت." % [DATA[str(b.kind)].name,int(b.level)]
 	_save_game()
 	queue_redraw()
