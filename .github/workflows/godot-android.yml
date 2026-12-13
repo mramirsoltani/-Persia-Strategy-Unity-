@@ -2,11 +2,6 @@ name: Build Persia Strategy Android APK (Godot)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main, godot-migration ]
-    paths:
-      - "Godot/**"
-      - ".github/workflows/godot-android.yml"
 
 permissions:
   contents: read
