@@ -26,6 +26,7 @@ var buildings: Array[Dictionary] = []
 var slots: Array[Vector2] = []
 var selected := -1
 var build_kind := ""
+var build_page := 0
 var camera_offset := Vector2.ZERO
 var zoom := 1.0
 var dragging := false
@@ -223,25 +224,41 @@ func _draw_hud(size: Vector2) -> void:
 	draw_string(font,Vector2(25,size.y-27),status,HORIZONTAL_ALIGNMENT_LEFT,size.x-50,15,Color("#f4e7c9"))
 
 func _draw_build_panel(size: Vector2) -> void:
-	var panel := Rect2(size.x-214,78,202,minf(size.y-145,390))
-	draw_rect(panel,Color("#17251f",0.94),true)
+	var panel_h := minf(270.0,maxf(210.0,size.y-145.0))
+	var panel := Rect2(size.x-214,78,202,panel_h)
+	draw_rect(panel,Color("#17251f",0.96),true)
 	draw_string(font,Vector2(panel.position.x+14,panel.position.y+26),"ساخت و مدیریت",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("#f2dfb6"))
 	var kinds := ["gold_mine","life_spring","lumber","farm","granary","treasury","barracks","forge","training","stable","workshop","library","watchtower"]
+	var page_count := int(ceil(float(kinds.size())/4.0))
+	build_page = clampi(build_page,0,page_count-1)
 	ui_buttons.clear()
-	var y := panel.position.y+39
-	for kind in kinds:
-		var r := Rect2(panel.position.x+9,y,184,24)
+	var first := build_page*4
+	var last := mini(first+4,kinds.size())
+	var y := panel.position.y+37
+	for i in range(first,last):
+		var kind: String = kinds[i]
+		var r := Rect2(panel.position.x+9,y,184,23)
 		draw_rect(r,Color("#566348") if build_kind==kind else Color("#344638"),true)
-		draw_string(font,Vector2(r.position.x+7,r.position.y+17),str(DATA[kind].name),HORIZONTAL_ALIGNMENT_LEFT,170,13,Color("#f1e4c7"))
+		draw_string(font,Vector2(r.position.x+7,r.position.y+16),str(DATA[kind].name),HORIZONTAL_ALIGNMENT_LEFT,170,12,Color("#f1e4c7"))
 		ui_buttons.append({"rect":r,"action":"build","kind":kind})
-		y += 27
-	var up := Rect2(panel.position.x+9,minf(y+4,panel.end.y-56),184,30)
+		y += 25
+	var nav_y := panel.position.y+143
+	var prev := Rect2(panel.position.x+9,nav_y,48,23)
+	var next := Rect2(panel.position.x+155,nav_y,38,23)
+	draw_rect(prev,Color("#435546"),true)
+	draw_rect(next,Color("#435546"),true)
+	draw_string(font,prev.position+Vector2(17,16),"‹",HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color.WHITE)
+	draw_string(font,next.position+Vector2(13,16),"›",HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color.WHITE)
+	draw_string(font,Vector2(panel.position.x+67,nav_y+16),"%d / %d" % [build_page+1,page_count],HORIZONTAL_ALIGNMENT_CENTER,68,12,Color("#f2dfb6"))
+	ui_buttons.append({"rect":prev,"action":"page_prev"})
+	ui_buttons.append({"rect":next,"action":"page_next"})
+	var up := Rect2(panel.position.x+9,panel.position.y+174,184,27)
 	draw_rect(up,Color("#8d683a"),true)
-	draw_string(font,Vector2(up.position.x+10,up.position.y+20),"ارتقای ساختمان انتخابی",HORIZONTAL_ALIGNMENT_LEFT,170,13,Color.WHITE)
+	draw_string(font,Vector2(up.position.x+10,up.position.y+18),"ارتقای ساختمان انتخابی",HORIZONTAL_ALIGNMENT_LEFT,170,12,Color.WHITE)
 	ui_buttons.append({"rect":up,"action":"upgrade"})
-	var cancel := Rect2(panel.position.x+9,panel.end.y-38,184,27)
+	var cancel := Rect2(panel.position.x+9,panel.end.y-32,184,24)
 	draw_rect(cancel,Color("#60443b"),true)
-	draw_string(font,Vector2(cancel.position.x+10,cancel.position.y+18),"لغو انتخاب ساخت",HORIZONTAL_ALIGNMENT_LEFT,170,13,Color.WHITE)
+	draw_string(font,Vector2(cancel.position.x+10,cancel.position.y+16),"لغو انتخاب ساخت",HORIZONTAL_ALIGNMENT_LEFT,170,12,Color.WHITE)
 	ui_buttons.append({"rect":cancel,"action":"cancel"})
 
 func _input(event: InputEvent) -> void:
@@ -277,6 +294,10 @@ func _handle_tap(pos: Vector2) -> void:
 			if item.action=="build":
 				build_kind=str(item.kind)
 				status="نوع ساختمان انتخاب شد؛ هر جایگاه خالی را لمس کنید."
+			elif item.action=="page_prev":
+				build_page=maxi(0,build_page-1)
+			elif item.action=="page_next":
+				build_page=mini(3,build_page+1)
 			elif item.action=="upgrade": _upgrade_selected()
 			else: build_kind=""; status="انتخاب ساخت لغو شد."
 			queue_redraw()
