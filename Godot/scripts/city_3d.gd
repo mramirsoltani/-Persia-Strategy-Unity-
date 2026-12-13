@@ -1,0 +1,604 @@
+extends Node3D
+## Persia Strategy — first real-time 3D city foundation.
+## Built from original procedural meshes; no third-party game assets are copied.
+
+const SAVE_PATH := "user://persia_3d_city.json"
+const FIELD_SIZE := 34.0
+const BUILDING_COSTS := {
+	"lumber": {"name":"چوب‌بری", "wood":0, "stone":0},
+	"farm": {"name":"مزرعه", "wood":80, "stone":25},
+	"well": {"name":"آب‌انبار", "wood":70, "stone":45},
+	"mine": {"name":"معدن", "wood":90, "stone":70},
+	"barracks": {"name":"لشکرگاه", "wood":120, "stone":80},
+	"academy": {"name":"دانشگاه فنون جنگ", "wood":160, "stone":130},
+	"storehouse": {"name":"انبار", "wood":85, "stone":55},
+	"tower": {"name":"برج دیدبانی", "wood":100, "stone":110}
+}
+const WOOD := Color("#805638")
+const WOOD_LIGHT := Color("#b58a59")
+const ADOBE := Color("#b98259")
+const STONE := Color("#999487")
+const STONE_LIGHT := Color("#c7c0ad")
+const TURQUOISE := Color("#287f83")
+const GOLD := Color("#d5aa55")
+const DARK := Color("#34342e")
+
+var wood := 620
+var stone := 420
+var food := 500
+var water := 300
+var coins := 450
+var rare_gold := 3
+var troops := 8
+var training_queue := 0
+var training_time := 0.0
+var selected_building: Node3D
+var selected_kind := ""
+var build_kind := ""
+var buildings: Array[Node3D] = []
+var soldiers: Array[Node3D] = []
+var camera: Camera3D
+var camera_pivot: Node3D
+var drag_active := false
+var drag_last := Vector2.ZERO
+var elapsed := 0.0
+var status_label: Label
+var resource_label: Label
+var selection_label: Label
+var action_box: VBoxContainer
+
+func _ready() -> void:
+	_build_world()
+	_build_camera()
+	_build_hud()
+	_spawn_initial_city()
+	_load_game()
+	_refresh_hud()
+	set_process(true)
+
+func _process(delta: float) -> void:
+	elapsed += delta
+	if elapsed >= 5.0:
+		elapsed = 0.0
+		for building in buildings:
+			if not is_instance_valid(building): continue
+			match str(building.get_meta("kind", "")):
+				"lumber": wood += int(building.get_meta("level", 1)) * 3
+				"farm": food += int(building.get_meta("level", 1)) * 3
+				"well": water += int(building.get_meta("level", 1)) * 2
+				"mine": stone += int(building.get_meta("level", 1)) * 2
+		_save_game()
+		_refresh_hud()
+	if training_time > 0.0:
+		training_time -= delta
+		if training_time <= 0.0:
+			troops += 1
+			if training_queue > 0:
+				training_queue -= 1
+				training_time = 12.0
+			_refresh_hud()
+	for i in range(soldiers.size()):
+		var unit := soldiers[i]
+		if is_instance_valid(unit):
+			var phase := Time.get_ticks_msec() / 1000.0 + float(i) * 1.7
+			unit.position.x = -4.0 + sin(phase * 0.35) * 1.6
+			unit.position.z = 5.2 + cos(phase * 0.35) * 1.1
+
+func _build_world() -> void:
+	var env := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = Sky.new()
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("#d5d4bd")
+	environment.ambient_light_energy = 0.55
+	env.environment = environment
+	add_child(env)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
+	sun.light_energy = 1.35
+	sun.shadow_enabled = true
+	add_child(sun)
+
+	_box(self, Vector3(0,-0.45,0), Vector3(FIELD_SIZE,0.8,FIELD_SIZE), Color("#78824c"), "Terrain")
+	_box(self, Vector3(0,-0.02,0), Vector3(31.5,0.08,31.5), Color("#8e8b5a"), "InnerGround")
+	_make_road(Vector3(0,0.04,0), Vector3(0.0,0.04,15.0), 2.2)
+	_make_road(Vector3(-14,0.04,1.0), Vector3(14,0.04,1.0), 1.7)
+	for x in range(-14,15,2):
+		for z in range(-14,15,2):
+			if abs(x) < 2 and abs(z) < 2: continue
+			if (x * 7 + z * 3) % 11 == 0:
+				_make_tree(Vector3(float(x),0,float(z)))
+	for i in range(8):
+		var rock_pos := Vector3(-13.0 + float(i)*3.6,0.0,12.7 + sin(float(i))*1.1)
+		_make_rock(rock_pos)
+	_make_wall_ring()
+
+func _build_camera() -> void:
+	camera_pivot = Node3D.new()
+	camera_pivot.position = Vector3(0,0,0)
+	add_child(camera_pivot)
+	camera = Camera3D.new()
+	camera.position = Vector3(0,24,27)
+	camera.rotation_degrees = Vector3(-40,0,0)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 33.0
+	camera.current = true
+	camera_pivot.add_child(camera)
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_PASS
+	layer.add_child(root)
+
+	var top := PanelContainer.new()
+	top.anchor_left = 0.02
+	top.anchor_right = 0.98
+	top.anchor_top = 0.02
+	top.anchor_bottom = 0.13
+	top.add_theme_stylebox_override("panel", _panel_style(Color("#202a24dd")))
+	root.add_child(top)
+	var top_row := HBoxContainer.new()
+	top.add_child(top_row)
+	var title := Label.new()
+	title.text = "فرمانروایی پارس"
+	title.add_theme_font_size_override("font_size", 22)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(title)
+	resource_label = Label.new()
+	resource_label.add_theme_font_size_override("font_size", 17)
+	top_row.add_child(resource_label)
+
+	var bottom := PanelContainer.new()
+	bottom.anchor_left = 0.02
+	bottom.anchor_right = 0.98
+	bottom.anchor_top = 0.82
+	bottom.anchor_bottom = 0.98
+	bottom.add_theme_stylebox_override("panel", _panel_style(Color("#202a24ee")))
+	root.add_child(bottom)
+	var bottom_row := HBoxContainer.new()
+	bottom.add_child(bottom_row)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom_row.add_child(left)
+	selection_label = Label.new()
+	selection_label.text = "شهر پارس"
+	selection_label.add_theme_font_size_override("font_size", 18)
+	left.add_child(selection_label)
+	status_label = Label.new()
+	status_label.text = "برای انتخاب ساختمان روی آن لمس کنید؛ برای حرکت دوربین فضای زمین را بکشید."
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	left.add_child(status_label)
+	action_box = VBoxContainer.new()
+	action_box.custom_minimum_size.x = 280
+	bottom_row.add_child(action_box)
+	_add_button(action_box, "ساخت‌وساز", _show_build_menu)
+	_add_button(action_box, "آموزش نیرو", _train)
+	_add_button(action_box, "ارتقای ساختمان", _upgrade_selected)
+
+func _panel_style(color: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.border_color = Color("#a98a5b")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
+	return style
+
+func _add_button(parent: Control, caption: String, action: Callable) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(0, 38)
+	button.pressed.connect(action)
+	parent.add_child(button)
+
+func _spawn_initial_city() -> void:
+	_create_building("citadel", Vector3(0,0,0), 1)
+	_create_building("lumber", Vector3(-7,0,-5), 1)
+	_create_building("farm", Vector3(7,0,-5), 1)
+	_create_building("well", Vector3(-7,0,5), 1)
+	_create_building("barracks", Vector3(7,0,5), 1)
+	for i in range(6):
+		var soldier := _make_soldier(Vector3(-4.0 + float(i)*0.45,0,5.2))
+		soldiers.append(soldier)
+
+func _create_building(kind: String, pos: Vector3, level: int) -> Node3D:
+	var root := Node3D.new()
+	root.position = pos
+	root.set_meta("kind", kind)
+	root.set_meta("level", level)
+	root.set_meta("base_position", pos)
+	add_child(root)
+	buildings.append(root)
+	_building_model(root, kind, level)
+	return root
+
+func _building_model(root: Node3D, kind: String, level: int) -> void:
+	var tier := _tier_material(level)
+	var h := 1.0 + float(level) * 0.045
+	var footprint := 2.2 + float(level) * 0.025
+	_box(root, Vector3(0,0.12,0), Vector3(footprint,0.24,footprint), Color("#75664f"), "Foundation")
+	match kind:
+		"citadel":
+			var wall_h := 1.35 * h
+			_box(root, Vector3(0,wall_h*0.5,0), Vector3(3.2,wall_h,3.2), tier, "KeepBody")
+			_box(root, Vector3(0,wall_h+0.12,0), Vector3(3.45,0.24,3.45), tier.darkened(0.18), "Parapet")
+			for x in [-1.48,1.48]:
+				for z in [-1.48,1.48]:
+					_cylinder(root, Vector3(x,wall_h+0.5,z), 0.42, 1.0*h, tier.lightened(0.06), 8)
+					_cone(root, Vector3(x,wall_h+1.12*h,z), 0.5, 0.75*h, _roof_color(level), 8)
+			_box(root, Vector3(0,0.82*h,1.66), Vector3(1.25,1.64*h,0.5), tier.darkened(0.12), "Gatehouse")
+			_box(root, Vector3(0,0.68*h,1.94), Vector3(0.72,1.0*h,0.08), Color("#49382a"), "GateDoor")
+			_arch(root, Vector3(0,1.7*h,1.7), 1.55, _accent(level))
+			if level >= 7:
+				_box(root, Vector3(0,wall_h+0.6,0), Vector3(1.5,0.7,1.5), tier.lightened(0.08), "CentralHall")
+			if level >= 14:
+				_dome(root, Vector3(0,wall_h+1.25,0), 0.95, TURQUOISE)
+				for x in [-1.1,1.1]:
+					_cylinder(root, Vector3(x,wall_h+0.9,1.72), 0.12, 1.7, GOLD, 8)
+		"lumber":
+			_box(root, Vector3(0,0.65,0), Vector3(2.2,1.25,1.65), WOOD, "Shed")
+			_roof(root, Vector3(0,1.45,0), 2.55, 1.95, WOOD_LIGHT)
+			for i in range(3):
+				_cylinder(root, Vector3(-0.65+float(i)*0.65,0.25,1.1), 0.16, 1.8, WOOD_LIGHT, 8)
+			_box(root, Vector3(1.35,0.28,-0.2), Vector3(0.75,0.45,0.65), WOOD_LIGHT, "Logs")
+		"farm":
+			_box(root, Vector3(0,0.42,0), Vector3(1.6,0.85,1.4), ADOBE, "FarmHouse")
+			_roof(root, Vector3(0,0.95,0), 2.0, 1.8, Color("#9b7049"))
+			for row in range(3):
+				for col in range(5):
+					_box(root, Vector3(-1.3+col*0.62,0.06,-1.5+row*0.5), Vector3(0.22,0.12,0.08), Color("#9a9b50"), "Crop")
+		"well":
+			_cylinder(root, Vector3(0,0.28,0), 1.0, 0.55, STONE, 12)
+			_cylinder(root, Vector3(0,0.58,0), 0.78, 0.08, Color("#4b9aab"), 16)
+			for x in [-0.9,0.9]:
+				_box(root, Vector3(x,1.1,0), Vector3(0.15,1.25,0.15), WOOD, "WellPost")
+			_roof(root, Vector3(0,1.75,0), 2.2, 1.6, WOOD_LIGHT)
+		"barracks":
+			_box(root, Vector3(0,0.7,0), Vector3(2.6,1.4,2.0), tier, "BarracksBody")
+			_roof(root, Vector3(0,1.55,0), 3.0, 2.35, _roof_color(level))
+			_box(root, Vector3(0,0.75,1.03), Vector3(0.55,1.1,0.08), Color("#49382a"), "BarracksDoor")
+			_box(root, Vector3(-1.65,0.65,0), Vector3(0.8,0.45,0.8), WOOD, "TrainingDummy")
+		"academy":
+			_box(root, Vector3(0,0.85,0), Vector3(2.5,1.7,2.2), tier, "AcademyBody")
+			_arch(root, Vector3(0,1.65,1.12), 1.1, _accent(level))
+			_dome(root, Vector3(0,2.0,0), 0.8, _roof_color(level))
+		"mine":
+			_box(root, Vector3(0,0.35,0), Vector3(2.0,0.7,1.8), STONE, "MineStore")
+			_roof(root, Vector3(0,0.85,0), 2.3, 2.1, WOOD)
+			_box(root, Vector3(0,0.8,1.0), Vector3(1.5,1.3,0.18), Color("#443a31"), "MineEntrance")
+		"storehouse":
+			_box(root, Vector3(0,0.75,0), Vector3(2.4,1.5,2.0), tier, "Storehouse")
+			_roof(root, Vector3(0,1.6,0), 2.8, 2.35, _roof_color(level))
+		"tower":
+			_box(root, Vector3(0,1.0,0), Vector3(1.1,2.0,1.1), tier, "WatchTower")
+			_box(root, Vector3(0,2.08,0), Vector3(1.45,0.18,1.45), tier.darkened(0.2), "TowerCrown")
+			_cone(root, Vector3(0,2.65,0), 0.8, 1.0, _roof_color(level), 8)
+	if level >= 4:
+		_box(root, Vector3(0,0.22,-1.18), Vector3(2.0,0.16,0.12), _accent(level), "UpgradeTrim")
+	if level >= 7:
+		_cylinder(root, Vector3(0,1.95,0), 0.11, 0.6, _accent(level), 8)
+	if level >= 9:
+		for x in [-1.0,1.0]:
+			_box(root, Vector3(x,0.85,1.05), Vector3(0.18,1.1,0.18), tier.lightened(0.2), "StonePilaster")
+	if level >= 12:
+		_box(root, Vector3(0,2.05,-0.8), Vector3(1.4,0.12,0.12), STONE_LIGHT, "CarvedBand")
+	if level >= 14:
+		for x in [-0.85,0.85]:
+			_cylinder(root, Vector3(x,2.25,0), 0.09, 1.0, GOLD, 8)
+	if level >= 18:
+		_dome(root, Vector3(0,2.8,0), 0.55, TURQUOISE)
+
+func _tier_material(level: int) -> Color:
+	if level <= 3: return WOOD
+	if level <= 6: return WOOD_LIGHT
+	if level <= 8: return ADOBE
+	if level <= 11: return STONE
+	if level <= 13: return STONE_LIGHT
+	return Color("#d4c6a5")
+
+func _roof_color(level: int) -> Color:
+	if level <= 6: return Color("#78543b")
+	if level <= 8: return Color("#a66f4c")
+	if level <= 13: return Color("#8c8a7d")
+	return TURQUOISE
+
+func _accent(level: int) -> Color:
+	return GOLD if level >= 14 else (TURQUOISE if level >= 9 else WOOD_LIGHT)
+
+func _box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, label: String) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	node.mesh = mesh
+	node.position = pos
+	node.name = label
+	node.material_override = _material(color)
+	parent.add_child(node)
+	return node
+
+func _cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, color: Color, sides: int) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = sides
+	node.mesh = mesh
+	node.position = pos
+	node.material_override = _material(color)
+	parent.add_child(node)
+	return node
+
+func _cone(parent: Node3D, pos: Vector3, radius: float, height: float, color: Color, sides: int) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.02
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = sides
+	node.mesh = mesh
+	node.position = pos
+	node.material_override = _material(color)
+	parent.add_child(node)
+	return node
+
+func _material(color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.88
+	return mat
+
+func _roof(parent: Node3D, pos: Vector3, width: float, depth: float, color: Color) -> void:
+	_box(parent, pos, Vector3(width,0.18,depth), color, "RoofBase")
+	_cone(parent, pos+Vector3(0,0.45,0), width*0.55, 0.8, color.darkened(0.12), 4)
+
+func _arch(parent: Node3D, pos: Vector3, width: float, color: Color) -> void:
+	for x in [-width*0.42,width*0.42]:
+		_box(parent, pos+Vector3(x,-0.3,0), Vector3(0.18,1.1,0.18), color, "IwanColumn")
+	_cylinder(parent, pos+Vector3(0,0.24,0), width*0.55, 0.16, color, 12)
+
+func _dome(parent: Node3D, pos: Vector3, radius: float, color: Color) -> void:
+	var node := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius*1.35
+	node.mesh = mesh
+	node.position = pos
+	node.scale = Vector3(1,0.78,1)
+	node.material_override = _material(color)
+	parent.add_child(node)
+
+func _make_road(a: Vector3, b: Vector3, width: float) -> void:
+	var mid := (a+b)*0.5
+	var length := a.distance_to(b)
+	var road := _box(self, mid, Vector3(width,0.09,length), Color("#c2ae88"), "StoneRoad")
+	road.look_at(Vector3(b.x,mid.y,b.z), Vector3.UP)
+	road.rotation.x = 0
+	road.rotation.z = 0
+
+func _make_wall_ring() -> void:
+	for side in [-1,1]:
+		_box(self, Vector3(float(side)*14.4,0.65,0), Vector3(0.55,1.3,29), STONE, "OuterWall")
+		_box(self, Vector3(0,0.65,float(side)*14.4), Vector3(29,1.3,0.55), STONE, "OuterWall")
+	for x in [-14.4,14.4]:
+		for z in [-14.4,14.4]:
+			_box(self, Vector3(x,1.0,z), Vector3(1.5,2.0,1.5), STONE_LIGHT, "WallTower")
+
+func _make_tree(pos: Vector3) -> void:
+	_cylinder(self, pos+Vector3(0,0.7,0), 0.16, 1.4, Color("#64452d"), 7)
+	var crown := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.9
+	mesh.height = 1.6
+	crown.mesh = mesh
+	crown.position = pos+Vector3(0,1.8,0)
+	crown.material_override = _material(Color("#536d42"))
+	add_child(crown)
+
+func _make_rock(pos: Vector3) -> void:
+	var rock := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.65
+	mesh.height = 0.8
+	rock.mesh = mesh
+	rock.position = pos+Vector3(0,0.35,0)
+	rock.scale = Vector3(1.4,0.8,0.9)
+	rock.material_override = _material(Color("#777565"))
+	add_child(rock)
+
+func _make_soldier(pos: Vector3) -> Node3D:
+	var unit := Node3D.new()
+	unit.position = pos
+	add_child(unit)
+	_cylinder(unit, Vector3(0,0.48,0), 0.2, 0.75, Color("#7d4631"), 8)
+	_cylinder(unit, Vector3(0,0.98,0), 0.22, 0.16, Color("#b89b70"), 8)
+	_cylinder(unit, Vector3(0,1.23,0), 0.14, 0.38, Color("#c9aa7a"), 8)
+	_box(unit, Vector3(0.25,0.52,0), Vector3(0.12,0.72,0.12), Color("#a9a08a"), "Spear")
+	_cylinder(unit, Vector3(-0.25,0.5,0.05), 0.3, 0.08, Color("#9c713e"), 8)
+	return unit
+
+func _show_build_menu() -> void:
+	for child in action_box.get_children():
+		child.queue_free()
+	for key in BUILDING_COSTS:
+		var data: Dictionary = BUILDING_COSTS[key]
+		var caption := "%s  | چوب %d سنگ %d" % [data.name, data.wood, data.stone]
+		_add_button(action_box, caption, func(): _begin_build(str(key)))
+	_add_button(action_box, "بازگشت", _restore_actions)
+
+func _restore_actions() -> void:
+	for child in action_box.get_children(): child.queue_free()
+	_add_button(action_box, "ساخت‌وساز", _show_build_menu)
+	_add_button(action_box, "آموزش نیرو", _train)
+	_add_button(action_box, "ارتقای ساختمان", _upgrade_selected)
+
+func _begin_build(kind: String) -> void:
+	build_kind = kind
+	selected_kind = ""
+	status_label.text = "جای خالی مناسب را روی زمین لمس کنید تا %s ساخته شود." % BUILDING_COSTS[kind].name
+	_restore_actions()
+
+func _train() -> void:
+	var has_barracks := false
+	for building in buildings:
+		if building.get_meta("kind") == "barracks": has_barracks = true
+	if not has_barracks:
+		status_label.text = "برای آموزش نیرو ابتدا لشکرگاه بسازید."
+		return
+	if water < 20:
+		status_label.text = "آب حیات کافی نیست."
+		return
+	water -= 20
+	if training_time <= 0.0: training_time = 12.0
+	else: training_queue += 1
+	status_label.text = "نیرو به صف آموزش اضافه شد."
+	_refresh_hud()
+	_save_game()
+
+func _upgrade_selected() -> void:
+	if not is_instance_valid(selected_building):
+		status_label.text = "ابتدا یک ساختمان را انتخاب کنید."
+		return
+	var level := int(selected_building.get_meta("level",1))
+	if level >= 18:
+		status_label.text = "این ساختمان به بالاترین سطح رسیده است."
+		return
+	var cost_wood := 45 * level
+	var cost_stone := 30 * level
+	if wood < cost_wood or stone < cost_stone:
+		status_label.text = "چوب یا سنگ کافی نیست."
+		return
+	wood -= cost_wood
+	stone -= cost_stone
+	var kind := str(selected_building.get_meta("kind"))
+	var pos: Vector3 = selected_building.get_meta("base_position")
+	buildings.erase(selected_building)
+	selected_building.queue_free()
+	selected_building = _create_building(kind,pos,level+1)
+	selection_label.text = "%s — سطح %d" % [BUILDING_COSTS.get(kind,{"name":"ارگ"}).get("name","ارگ"),level+1]
+	status_label.text = "ساختمان بازسازی شد و به سطح %d رسید." % (level+1)
+	_refresh_hud()
+	_save_game()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+			camera.size = maxf(17.0,camera.size-1.6)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+			camera.size = minf(48.0,camera.size+1.6)
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			drag_active = event.pressed
+			drag_last = event.position
+		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			_pick_world(event.position)
+	elif event is InputEventMouseMotion and drag_active:
+		_pan_camera(event.position-drag_last)
+		drag_last = event.position
+	elif event is InputEventScreenTouch:
+		if event.pressed:
+			drag_active = true
+			drag_last = event.position
+			_pick_world(event.position)
+		else:
+			drag_active = false
+	elif event is InputEventScreenDrag:
+		_pan_camera(event.relative)
+
+func _pan_camera(delta: Vector2) -> void:
+	var right := camera.global_basis.x
+	var forward := camera.global_basis.z
+	camera_pivot.position -= right * delta.x * camera.size / 700.0
+	camera_pivot.position -= forward * delta.y * camera.size / 700.0
+	camera_pivot.position.y = 0.0
+
+func _pick_world(screen_pos: Vector2) -> void:
+	var from := camera.project_ray_origin(screen_pos)
+	var direction := camera.project_ray_normal(screen_pos)
+	var plane := Plane(Vector3.UP,0.0)
+	var hit = plane.intersects_ray(from,direction)
+	if hit == null: return
+	var point: Vector3 = hit
+	if not build_kind.is_empty():
+		var snapped := Vector3(round(point.x/4.0)*4.0,0,round(point.z/4.0)*4.0)
+		if abs(snapped.x)>12 or abs(snapped.z)>12:
+			status_label.text = "بیرون از محدوده ساخت است."
+			return
+		for b in buildings:
+			if b.position.distance_to(snapped) < 2.6:
+				status_label.text = "این محل اشغال است."
+				return
+		var cost: Dictionary = BUILDING_COSTS[build_kind]
+		if wood < int(cost.wood) or stone < int(cost.stone):
+			status_label.text = "منابع کافی برای ساخت ندارید."
+			return
+		wood -= int(cost.wood)
+		stone -= int(cost.stone)
+		var made := _create_building(build_kind,snapped,1)
+		_select_building(made)
+		status_label.text = "ساختمان جدید ساخته شد."
+		build_kind = ""
+		_refresh_hud()
+		_save_game()
+		return
+	var nearest: Node3D
+	var best := 2.2
+	for b in buildings:
+		var distance := Vector2(b.position.x-point.x,b.position.z-point.z).length()
+		if distance < best:
+			best = distance
+			nearest = b
+	if nearest:
+		_select_building(nearest)
+	else:
+		selected_building = null
+		selected_kind = ""
+		selection_label.text = "شهر پارس"
+		status_label.text = "زمین شهر؛ برای حرکت دوربین بکشید."
+
+func _select_building(building: Node3D) -> void:
+	selected_building = building
+	selected_kind = str(building.get_meta("kind"))
+	var level := int(building.get_meta("level",1))
+	var name := str(BUILDING_COSTS.get(selected_kind,{"name":"ارگ"}).get("name","ارگ"))
+	selection_label.text = "%s — سطح %d" % [name,level]
+	status_label.text = "ساختمان انتخاب شد؛ می‌توانید آن را ارتقا دهید."
+
+func _refresh_hud() -> void:
+	if is_instance_valid(resource_label):
+		resource_label.text = "چوب %d  | سنگ %d  | آذوقه %d  | آب %d  | سکه %d  | طلا %d  | نیرو %d" % [wood,stone,food,water,coins,rare_gold,troops]
+
+func _save_game() -> void:
+	var data := {"wood":wood,"stone":stone,"food":food,"water":water,"coins":coins,"rare_gold":rare_gold,"troops":troops,"buildings":[]}
+	for b in buildings:
+		data.buildings.append({"kind":b.get_meta("kind"),"level":b.get_meta("level"),"x":b.position.x,"z":b.position.z})
+	var file := FileAccess.open(SAVE_PATH,FileAccess.WRITE)
+	if file: file.store_string(JSON.stringify(data))
+
+func _load_game() -> void:
+	if not FileAccess.file_exists(SAVE_PATH): return
+	var file := FileAccess.open(SAVE_PATH,FileAccess.READ)
+	if file == null: return
+	var data = JSON.parse_string(file.get_as_text())
+	if typeof(data) != TYPE_DICTIONARY: return
+	wood = int(data.get("wood",wood))
+	stone = int(data.get("stone",stone))
+	food = int(data.get("food",food))
+	water = int(data.get("water",water))
+	coins = int(data.get("coins",coins))
+	rare_gold = int(data.get("rare_gold",rare_gold))
+	troops = int(data.get("troops",troops))
+	if data.has("buildings") and data.buildings is Array:
+		for b in buildings: b.queue_free()
+		buildings.clear()
+		for item in data.buildings:
+			var kind := str(item.get("kind",""))
+			if kind == "citadel" or BUILDING_COSTS.has(kind):
+				_create_building(kind,Vector3(float(item.get("x",0)),0,float(item.get("z",0))),clampi(int(item.get("level",1)),1,18))
