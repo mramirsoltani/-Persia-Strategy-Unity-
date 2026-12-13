@@ -66,8 +66,25 @@ jobs:
           export/android/debug_keystore_password = "android"
           EOF
 
-      - name: Import project
-        run: godot --headless --editor --path Godot --quit
+      - name: Import project and reject script parse errors
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --editor --path Godot --quit 2>&1 | tee /tmp/godot-import.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-import.log; then
+            echo "Godot import reported script errors."
+            exit 1
+          fi
+
+      - name: Run headless gameplay smoke test
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path Godot --quit-after 5 2>&1 | tee /tmp/godot-smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|ERROR:" /tmp/godot-smoke.log; then
+            echo "Godot gameplay smoke test reported runtime errors."
+            exit 1
+          fi
 
       - name: Export Android APK
         run: |
