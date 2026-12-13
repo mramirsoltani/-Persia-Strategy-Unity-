@@ -1,3 +1,5 @@
+import os,sys
+sys.path.insert(0,os.path.dirname(os.path.dirname(__file__)))
 from fastapi.testclient import TestClient
 from backend.main import app
 import uuid
