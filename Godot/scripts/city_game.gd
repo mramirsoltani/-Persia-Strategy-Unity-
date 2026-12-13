@@ -138,7 +138,7 @@ func _draw_building(p: Vector2,kind: String,level: int,is_selected: bool) -> voi
 		"farm": _draw_farm(p,accent)
 		"barracks": _draw_barracks(top,accent)
 		"watchtower": _draw_tower(top,accent)
-		_: _draw_generic(top,accent,kind)
+		_: _draw_generic(top,accent,kind,level)
 	if is_selected:
 		var ring := PackedVector2Array([p+Vector2(0,-34)*zoom,p+Vector2(53,0)*zoom,p+Vector2(0,34)*zoom,p+Vector2(-53,0)*zoom,p+Vector2(0,-34)*zoom])
 		draw_polyline(ring,Color("#f5d477"),3*zoom,true)
@@ -194,12 +194,65 @@ func _draw_tower(top: Vector2,a: Color) -> void:
 	draw_rect(Rect2(top+Vector2(-10,-5)*zoom,Vector2(20,7)*zoom),a)
 	for i in range(3): draw_rect(Rect2(top+Vector2(-7+i*6,7)*zoom,Vector2(2,5)*zoom),Color("#4b4033"))
 
-func _draw_generic(top: Vector2,a: Color,kind: String) -> void:
-	draw_colored_polygon(PackedVector2Array([top+Vector2(-15,3)*zoom,top+Vector2(0,-8)*zoom,top+Vector2(15,3)*zoom]),a)
-	draw_rect(Rect2(top+Vector2(-13,3)*zoom,Vector2(26,12)*zoom),a.darkened(0.22))
-	if kind=="forge": draw_circle(top+Vector2(8,0)*zoom,3*zoom,Color("#e88b42"))
-	elif kind=="stable": draw_rect(Rect2(top+Vector2(-2,5)*zoom,Vector2(5,10)*zoom),Color("#3b3028"))
-	elif kind=="library": draw_line(top+Vector2(-9,7)*zoom,top+Vector2(9,7)*zoom,Color("#e4d3a6"),2*zoom)
+func _draw_generic(top: Vector2,a: Color,kind: String,level: int) -> void:
+	var mat: Color = MATERIALS[_tier(level)]
+	var wall_h := (12.0+float(level)/3.0)*zoom
+	var wall_w := (13.0+float(level)*0.12)*zoom
+	var wall := Rect2(top+Vector2(-wall_w,2*zoom),Vector2(wall_w*2,wall_h))
+	draw_rect(wall,mat.darkened(0.08))
+	# Functional silhouettes: each building has its own roof/profile and facade.
+	match kind:
+		"granary":
+			draw_colored_polygon(PackedVector2Array([top+Vector2(-17,4)*zoom,top+Vector2(0,-12)*zoom,top+Vector2(17,4)*zoom]),a)
+			draw_rect(Rect2(top+Vector2(-15,4)*zoom,Vector2(30,wall_h)),mat)
+			draw_arc(top+Vector2(0,wall_h+3)*zoom,8*zoom,PI,TAU,16,Color("#d9bd82"),2*zoom)
+		"treasury":
+			draw_colored_polygon(PackedVector2Array([top+Vector2(-17,3)*zoom,top+Vector2(-11,-9)*zoom,top+Vector2(0,-14)*zoom,top+Vector2(11,-9)*zoom,top+Vector2(17,3)*zoom]),a)
+			draw_rect(Rect2(top+Vector2(-4,8)*zoom,Vector2(8,wall_h-5*zoom)),Color("#44372b"))
+			draw_circle(top+Vector2(0,2)*zoom,3*zoom,Color("#e4c477"))
+		"forge":
+			draw_colored_polygon(PackedVector2Array([top+Vector2(-17,4)*zoom,top+Vector2(-12,-7)*zoom,top+Vector2(12,-7)*zoom,top+Vector2(17,4)*zoom]),a)
+			draw_rect(Rect2(top+Vector2(8,-13)*zoom,Vector2(6,15)*zoom),Color("#665b50"))
+			draw_circle(top+Vector2(10,-16)*zoom,3*zoom,Color("#e88b42"))
+			draw_rect(Rect2(top+Vector2(-4,8)*zoom,Vector2(9,wall_h-5*zoom)),Color("#493b32"))
+		"stable":
+			draw_colored_polygon(PackedVector2Array([top+Vector2(-19,3)*zoom,top+Vector2(0,-10)*zoom,top+Vector2(19,3)*zoom]),a)
+			draw_rect(Rect2(top+Vector2(-17,3)*zoom,Vector2(34,wall_h)),mat)
+			draw_rect(Rect2(top+Vector2(-5,7)*zoom,Vector2(10,wall_h-3*zoom)),Color("#49382c"))
+			draw_line(top+Vector2(-14,8)*zoom,top+Vector2(14,8)*zoom,Color("#e0c18c"),2*zoom)
+		"training":
+			draw_colored_polygon(PackedVector2Array([top+Vector2(-18,3)*zoom,top+Vector2(0,-9)*zoom,top+Vector2(18,3)*zoom]),a)
+			draw_rect(Rect2(top+Vector2(-16,3)*zoom,Vector2(32,wall_h)),mat)
+			draw_line(top+Vector2(-10,6)*zoom,top+Vector2(10,6)*zoom,Color("#e3d1a5"),2*zoom)
+			draw_line(top+Vector2(0,4)*zoom,top+Vector2(0,wall_h+3*zoom),Color("#72543a"),2*zoom)
+		"workshop":
+			draw_colored_polygon(PackedVector2Array([top+Vector2(-18,3)*zoom,top+Vector2(-12,-10)*zoom,top+Vector2(18,-10)*zoom,top+Vector2(18,3)*zoom]),a)
+			draw_rect(Rect2(top+Vector2(-16,3)*zoom,Vector2(32,wall_h)),mat)
+			draw_rect(Rect2(top+Vector2(7,-18)*zoom,Vector2(5,18)*zoom),Color("#77756d"))
+			draw_circle(top+Vector2(9,-20)*zoom,3*zoom,Color("#a8a398"))
+		"library":
+			draw_colored_polygon(PackedVector2Array([top+Vector2(-17,3)*zoom,top+Vector2(-12,-10)*zoom,top+Vector2(12,-10)*zoom,top+Vector2(17,3)*zoom]),a)
+			draw_rect(Rect2(top+Vector2(-15,3)*zoom,Vector2(30,wall_h)),mat)
+			for row in range(2):
+				draw_line(top+Vector2(-10,8+row*5)*zoom,top+Vector2(10,8+row*5)*zoom,Color("#e4d3a6"),2*zoom)
+		_:
+			draw_colored_polygon(PackedVector2Array([top+Vector2(-15,3)*zoom,top+Vector2(0,-8)*zoom,top+Vector2(15,3)*zoom]),a)
+	# Visible construction progression: roof eaves, facade bands, and upper additions.
+	if level>=4:
+		draw_line(top+Vector2(-wall_w-3*zoom,4*zoom),top+Vector2(wall_w+3*zoom,4*zoom),a.lightened(0.2),2*zoom)
+	if level>=7:
+		draw_rect(Rect2(top+Vector2(-wall_w,wall_h*0.55),Vector2(wall_w*2,2*zoom)),mat.lightened(0.14))
+	if level>=9:
+		for side in [-1.0,1.0]:
+			draw_rect(Rect2(top+Vector2(side*wall_w*0.62-1.5*zoom,wall_h*0.25),Vector2(3*zoom,5*zoom)),Color("#4b4033"))
+	if level>=12:
+		draw_line(top+Vector2(-wall_w,wall_h+2*zoom),top+Vector2(wall_w,wall_h+2*zoom),Color("#e1d6bd"),2*zoom)
+	if level>=14:
+		draw_colored_polygon(PackedVector2Array([top+Vector2(-8,-11)*zoom,top+Vector2(0,-20)*zoom,top+Vector2(8,-11)*zoom]),Color("#3d8790"))
+		draw_circle(top+Vector2(0,-19)*zoom,1.8*zoom,Color("#e4c477"))
+	if level>=16:
+		for side in [-1.0,1.0]:
+			draw_rect(Rect2(top+Vector2(side*wall_w-2*zoom,-2*zoom),Vector2(4*zoom,7*zoom)),mat.lightened(0.22))
 
 func _tier(level: int) -> String:
 	if level<=3: return "wood_raw"
