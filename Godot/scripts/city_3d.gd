@@ -87,8 +87,8 @@ func _process(delta: float) -> void:
 func _build_world() -> void:
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
-	environment.background_mode = Environment.BG_SKY
-	environment.sky = Sky.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color("#d8cfb4")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("#d5d4bd")
 	environment.ambient_light_energy = 0.55
