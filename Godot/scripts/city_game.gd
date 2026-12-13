@@ -1,5 +1,16 @@
 extends Node2D
 const SAVE_PATH := "user://persia_city_v1.json"
+const INVENTORY_ITEMS := {
+ "wood_crate":{"name":"بسته کنده چوب","kind":"bundle","resource":"wood","amount":500,"price":90},
+ "stone_crate":{"name":"بسته سنگ","kind":"bundle","resource":"stone","amount":350,"price":110},
+ "iron_crate":{"name":"بسته آهن","kind":"bundle","resource":"iron","amount":200,"price":150},
+ "food_crate":{"name":"بسته آذوقه","kind":"bundle","resource":"food","amount":600,"price":85},
+ "peace_8":{"name":"سپر صلح ۸ ساعته","kind":"shield","hours":8,"price":120},
+ "peace_12":{"name":"سپر صلح ۱۲ ساعته","kind":"shield","hours":12,"price":165},
+ "peace_24":{"name":"سپر صلح ۲۴ ساعته","kind":"shield","hours":24,"price":300},
+ "peace_48":{"name":"سپر صلح ۴۸ ساعته","kind":"shield","hours":48,"price":560},
+ "peace_72":{"name":"سپر صلح ۷۲ ساعته","kind":"shield","hours":72,"price":800}
+}
 const TILE_W := 112.0
 const TILE_H := 58.0
 const MATERIALS := {"wood_raw":Color("#805536"),"wood_finished":Color("#a87845"),"adobe":Color("#b98759"),"stone":Color("#9b9b8c"),"stone_smooth":Color("#c1bba8"),"royal":Color("#d0c4a4")}
@@ -21,8 +32,15 @@ const DATA := {
 "watchtower":{"name":"برج دیدبانی","cost":170,"income":0,"accent":Color("#9a9585")}
 }
 var gold := 900
+var coins := 500
 var food := 500
 var water := 400
+var wood := 0
+var stone := 0
+var iron := 0
+var inventory: Dictionary = {"wood_crate":2,"stone_crate":1,"iron_crate":1,"food_crate":1,"peace_8":1}
+var active_shield_until := 0
+var panel_mode := "build"
 var buildings: Array[Dictionary] = []
 var slots: Array[Vector2] = []
 var selected := -1
@@ -65,6 +83,9 @@ func _process(delta: float) -> void:
 			if b.kind == "gold_mine": gold += income
 			elif b.kind == "life_spring": water += income
 			elif b.kind == "lumber" or b.kind == "farm": food += income
+		_save_game()
+	if active_shield_until > 0 and Time.get_unix_time_from_system() >= active_shield_until:
+		active_shield_until = 0
 		_save_game()
 	queue_redraw()
 
@@ -279,30 +300,46 @@ func draw_ellipse(center: Vector2,radii: Vector2,color: Color) -> void:
 func _draw_hud(size: Vector2) -> void:
 	draw_rect(Rect2(12,10,size.x-24,54),Color("#17251f",0.94),true)
 	draw_string(font,Vector2(28,43),"PERSIA  •  فرمانروایی پارس",HORIZONTAL_ALIGNMENT_LEFT,-1,21,Color("#f2dfb6"))
-	draw_string(font,Vector2(size.x-345,43),"سکه %d     غذا %d     آب حیات %d" % [gold,food,water],HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color("#f3d48b"))
+	draw_string(font,Vector2(size.x-345,43),"طلا %d  |  سکه %d  |  غذا %d" % [gold,coins,food],HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("#f3d48b"))
+	if active_shield_until>Time.get_unix_time_from_system():
+		draw_string(font,Vector2(28,66),"سپر صلح: "+_format_duration(int(active_shield_until-Time.get_unix_time_from_system())),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#9dd6e0"))
 	draw_rect(Rect2(12,size.y-52,size.x-24,40),Color("#17251f",0.94),true)
 	draw_string(font,Vector2(25,size.y-27),status,HORIZONTAL_ALIGNMENT_LEFT,size.x-50,15,Color("#f4e7c9"))
 
 func _draw_build_panel(size: Vector2) -> void:
-	var panel_h := minf(270.0,maxf(210.0,size.y-145.0))
+	var panel_h := minf(300.0,maxf(245.0,size.y-130.0))
 	var panel := Rect2(size.x-214,78,202,panel_h)
-	draw_rect(panel,Color("#17251f",0.96),true)
-	draw_string(font,Vector2(panel.position.x+14,panel.position.y+26),"ساخت و مدیریت",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("#f2dfb6"))
+	draw_rect(panel,Color("#17251f",0.97),true)
+	draw_string(font,Vector2(panel.position.x+14,panel.position.y+23),"مدیریت فرمانروایی",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("#f2dfb6"))
+	ui_buttons.clear()
+	var tabs := [{"id":"build","label":"ساخت"},{"id":"inventory","label":"کیف"},{"id":"market","label":"بازار"}]
+	for i in range(tabs.size()):
+		var tr := Rect2(panel.position.x+8+i*63,panel.position.y+30,59,23)
+		draw_rect(tr,Color("#8d683a") if panel_mode==tabs[i].id else Color("#344638"),true)
+		draw_string(font,tr.position+Vector2(8,16),tabs[i].label,HORIZONTAL_ALIGNMENT_LEFT,48,12,Color.WHITE)
+		ui_buttons.append({"rect":tr,"action":"panel_"+str(tabs[i].id)})
+	if panel_mode=="build":
+		_draw_build_options(panel)
+	elif panel_mode=="inventory":
+		_draw_inventory_panel(panel)
+	else:
+		_draw_market_panel(panel)
+
+func _draw_build_options(panel: Rect2) -> void:
 	var kinds := ["gold_mine","life_spring","lumber","farm","granary","treasury","barracks","forge","training","stable","workshop","library","troop_academy","watchtower"]
 	var page_count := int(ceil(float(kinds.size())/4.0))
 	build_page = clampi(build_page,0,page_count-1)
-	ui_buttons.clear()
 	var first := build_page*4
 	var last := mini(first+4,kinds.size())
-	var y := panel.position.y+37
+	var y := panel.position.y+61
 	for i in range(first,last):
 		var kind: String = kinds[i]
-		var r := Rect2(panel.position.x+9,y,184,23)
+		var r := Rect2(panel.position.x+9,y,184,24)
 		draw_rect(r,Color("#566348") if build_kind==kind else Color("#344638"),true)
 		draw_string(font,Vector2(r.position.x+7,r.position.y+16),str(DATA[kind].name),HORIZONTAL_ALIGNMENT_LEFT,170,12,Color("#f1e4c7"))
 		ui_buttons.append({"rect":r,"action":"build","kind":kind})
-		y += 25
-	var nav_y := panel.position.y+143
+		y += 26
+	var nav_y := panel.position.y+169
 	var prev := Rect2(panel.position.x+9,nav_y,48,23)
 	var next := Rect2(panel.position.x+155,nav_y,38,23)
 	draw_rect(prev,Color("#435546"),true)
@@ -312,14 +349,46 @@ func _draw_build_panel(size: Vector2) -> void:
 	draw_string(font,Vector2(panel.position.x+67,nav_y+16),"%d / %d" % [build_page+1,page_count],HORIZONTAL_ALIGNMENT_CENTER,68,12,Color("#f2dfb6"))
 	ui_buttons.append({"rect":prev,"action":"page_prev"})
 	ui_buttons.append({"rect":next,"action":"page_next"})
-	var up := Rect2(panel.position.x+9,panel.position.y+174,184,27)
+	var up := Rect2(panel.position.x+9,panel.position.y+201,184,27)
 	draw_rect(up,Color("#8d683a"),true)
 	draw_string(font,Vector2(up.position.x+10,up.position.y+18),"ارتقای ساختمان انتخابی",HORIZONTAL_ALIGNMENT_LEFT,170,12,Color.WHITE)
 	ui_buttons.append({"rect":up,"action":"upgrade"})
-	var cancel := Rect2(panel.position.x+9,panel.end.y-32,184,24)
+	var cancel := Rect2(panel.position.x+9,panel.end.y-31,184,23)
 	draw_rect(cancel,Color("#60443b"),true)
 	draw_string(font,Vector2(cancel.position.x+10,cancel.position.y+16),"لغو انتخاب ساخت",HORIZONTAL_ALIGNMENT_LEFT,170,12,Color.WHITE)
 	ui_buttons.append({"rect":cancel,"action":"cancel"})
+
+func _draw_inventory_panel(panel: Rect2) -> void:
+	draw_string(font,Vector2(panel.position.x+10,panel.position.y+69),"موجودی منابع: چوب %d | سنگ %d" % [wood,stone],HORIZONTAL_ALIGNMENT_LEFT,180,11,Color("#f2dfb6"))
+	draw_string(font,Vector2(panel.position.x+10,panel.position.y+85),"آهن %d | غذا %d" % [iron,food],HORIZONTAL_ALIGNMENT_LEFT,180,11,Color("#f2dfb6"))
+	var y := panel.position.y+96
+	for item_id in INVENTORY_ITEMS.keys():
+		var count := int(inventory.get(item_id,0))
+		if count<=0: continue
+		var r := Rect2(panel.position.x+8,y,186,29)
+		draw_rect(r,Color("#344638"),true)
+		var label := str(INVENTORY_ITEMS[item_id].name)
+		draw_string(font,r.position+Vector2(5,12),label,HORIZONTAL_ALIGNMENT_LEFT,176,10,Color("#f1e4c7"))
+		draw_string(font,r.position+Vector2(5,25),"تعداد: %d" % count,HORIZONTAL_ALIGNMENT_LEFT,80,10,Color("#e6cf9b"))
+		ui_buttons.append({"rect":r,"action":"use_item","item_id":item_id})
+		y += 32
+	if active_shield_until>Time.get_unix_time_from_system():
+		var remain := int(active_shield_until-Time.get_unix_time_from_system())
+		draw_string(font,Vector2(panel.position.x+10,panel.end.y-13),"سپر فعال: "+_format_duration(remain),HORIZONTAL_ALIGNMENT_LEFT,180,11,Color("#9dd6e0"))
+	else:
+		draw_string(font,Vector2(panel.position.x+10,panel.end.y-13),"سپر صلح فعال نیست",HORIZONTAL_ALIGNMENT_LEFT,180,11,Color("#e5c28a"))
+
+func _draw_market_panel(panel: Rect2) -> void:
+	draw_string(font,Vector2(panel.position.x+10,panel.position.y+68),"سکه بازار: %d" % coins,HORIZONTAL_ALIGNMENT_LEFT,180,13,Color("#f2dfb6"))
+	var y := panel.position.y+78
+	for item_id in INVENTORY_ITEMS.keys():
+		var item: Dictionary = INVENTORY_ITEMS[item_id]
+		var r := Rect2(panel.position.x+8,y,186,27)
+		draw_rect(r,Color("#344638"),true)
+		draw_string(font,r.position+Vector2(5,12),str(item.name),HORIZONTAL_ALIGNMENT_LEFT,176,10,Color("#f1e4c7"))
+		draw_string(font,r.position+Vector2(5,24),"خرید: %d سکه" % int(item.price),HORIZONTAL_ALIGNMENT_LEFT,100,10,Color("#e6cf9b"))
+		ui_buttons.append({"rect":r,"action":"buy_item","item_id":item_id})
+		y += 29
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
@@ -354,6 +423,13 @@ func _handle_tap(pos: Vector2) -> void:
 			if item.action=="build":
 				build_kind=str(item.kind)
 				status="نوع ساختمان انتخاب شد؛ هر جایگاه خالی را لمس کنید."
+			elif str(item.action).begins_with("panel_"):
+				panel_mode=str(item.action).trim_prefix("panel_")
+				build_kind=""
+			elif item.action=="use_item":
+				_use_inventory_item(str(item.item_id))
+			elif item.action=="buy_item":
+				_buy_market_item(str(item.item_id))
 			elif item.action=="page_prev":
 				build_page=maxi(0,build_page-1)
 			elif item.action=="page_next":
@@ -408,9 +484,49 @@ func _upgrade_selected() -> void:
 	_save_game()
 	queue_redraw()
 
+func _buy_market_item(item_id: String) -> void:
+	if not INVENTORY_ITEMS.has(item_id): return
+	var item: Dictionary = INVENTORY_ITEMS[item_id]
+	var price := int(item.price)
+	if coins<price:
+		status="سکه بازار کافی نیست."
+		return
+	coins-=price
+	inventory[item_id]=int(inventory.get(item_id,0))+1
+	status=str(item.name)+" خریداری و به کیف اضافه شد."
+	_save_game()
+
+func _use_inventory_item(item_id: String) -> void:
+	if not INVENTORY_ITEMS.has(item_id) or int(inventory.get(item_id,0))<=0: return
+	var item: Dictionary = INVENTORY_ITEMS[item_id]
+	if item.kind=="bundle":
+		var resource_name := str(item.resource)
+		var amount := int(item.amount)
+		match resource_name:
+			"wood": wood+=amount
+			"stone": stone+=amount
+			"iron": iron+=amount
+			"food": food+=amount
+		inventory[item_id]=int(inventory[item_id])-1
+		status="%s باز شد؛ %d واحد به منابع اضافه شد." % [item.name,amount]
+	elif item.kind=="shield":
+		var now := int(Time.get_unix_time_from_system())
+		if active_shield_until>now:
+			status="ابتدا باید سپر فعال فعلی تمام شود؛ تمدید خودکار در این نسخه آزمایشی غیرفعال است."
+			return
+		active_shield_until=now+int(item.hours)*3600
+		inventory[item_id]=int(inventory[item_id])-1
+		status="سپر صلح %d ساعته فعال شد." % int(item.hours)
+	_save_game()
+
+func _format_duration(seconds: int) -> String:
+	var hours := int(seconds/3600)
+	var minutes := int((seconds%3600)/60)
+	return "%02d:%02d" % [hours,minutes]
+
 func _save_game() -> void:
 	var f := FileAccess.open(SAVE_PATH,FileAccess.WRITE)
-	if f: f.store_string(JSON.stringify({"gold":gold,"food":food,"water":water,"buildings":buildings}))
+	if f: f.store_string(JSON.stringify({"gold":gold,"coins":coins,"food":food,"water":water,"wood":wood,"stone":stone,"iron":iron,"inventory":inventory,"active_shield_until":active_shield_until,"buildings":buildings}))
 
 func _load_game() -> void:
 	if not FileAccess.file_exists(SAVE_PATH): return
@@ -418,7 +534,13 @@ func _load_game() -> void:
 	if f==null: return
 	var data = JSON.parse_string(f.get_as_text())
 	if typeof(data)!=TYPE_DICTIONARY: return
-	gold=int(data.get("gold",gold)); food=int(data.get("food",food)); water=int(data.get("water",water))
+	gold=int(data.get("gold",gold)); coins=int(data.get("coins",coins)); food=int(data.get("food",food)); water=int(data.get("water",water))
+	wood=int(data.get("wood",wood)); stone=int(data.get("stone",stone)); iron=int(data.get("iron",iron))
+	active_shield_until=int(data.get("active_shield_until",0))
+	var saved_inventory=data.get("inventory",{})
+	if typeof(saved_inventory)==TYPE_DICTIONARY:
+		for item_id in saved_inventory.keys():
+			if INVENTORY_ITEMS.has(str(item_id)): inventory[str(item_id)]=maxi(0,int(saved_inventory[item_id]))
 	var saved=data.get("buildings",[])
 	if typeof(saved)==TYPE_ARRAY:
 		for b in saved:
