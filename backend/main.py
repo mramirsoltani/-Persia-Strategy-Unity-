@@ -89,7 +89,7 @@ def state(db,p):
  if sh and sh.tzinfo is None: sh=sh.replace(tzinfo=timezone.utc)
  return {"player_id":p.id,"resources":{"coins":p.coins,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"server_time":now().isoformat()}
 def lock_player(db,uid):
- p=db.scalar(select(Player).where(Player.id==uid).with_for_update()))
+ p=db.scalar(select(Player).where(Player.id==uid).with_for_update())
  if not p: raise HTTPException(404,"Player not found")
  return p
 def prior(db,uid,key):
