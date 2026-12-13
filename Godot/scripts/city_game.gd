@@ -257,7 +257,7 @@ func _input(event: InputEvent) -> void:
 				dragging=false
 				if drag_origin.distance_to(event.position)<8: _handle_tap(event.position)
 	elif event is InputEventMouseMotion and dragging:
-		var d := event.position-last_pointer
+		var d: Vector2 = event.position-last_pointer
 		if drag_origin.distance_to(event.position)>8: camera_offset+=d
 		last_pointer=event.position
 		queue_redraw()
