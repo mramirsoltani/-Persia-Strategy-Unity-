@@ -44,6 +44,10 @@ var selection_ring: MeshInstance3D
 var build_kind := ""
 var buildings: Array[Node3D] = []
 var soldiers: Array[Node3D] = []
+var enemies: Array[Node3D] = []
+var selected_enemy: Node3D
+var combat_target: Node3D
+var combat_cooldown := 0.0
 var camera: Camera3D
 var camera_pivot: Node3D
 var drag_active := false
@@ -100,6 +104,7 @@ func _process(delta: float) -> void:
 					unit.position.z += step.y
 	if is_instance_valid(selection_ring) and is_instance_valid(selected_soldier):
 		selection_ring.position = selected_soldier.position + Vector3(0,0.06,0)
+	_process_combat(delta)
 
 func _build_world() -> void:
 	var env := WorldEnvironment.new()
@@ -197,6 +202,7 @@ func _build_hud() -> void:
 	_add_button(action_box, "آموزش نیرو", _train)
 	_add_button(action_box, "ارتقای نیروها", _upgrade_troops)
 	_add_button(action_box, "ارتقای ساختمان", _upgrade_selected)
+	_add_button(action_box, "حمله به دشمن", _attack_selected_enemy)
 
 func _panel_style(color: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -218,6 +224,7 @@ func _add_button(parent: Control, caption: String, action: Callable) -> void:
 	parent.add_child(button)
 
 func _spawn_initial_city() -> void:
+	_spawn_enemy_camp()
 	_create_building("citadel", Vector3(0,0,0), 1)
 	_create_building("lumber", Vector3(-7,0,-5), 1)
 	_create_building("farm", Vector3(7,0,-5), 1)
@@ -489,6 +496,73 @@ func _make_rock(pos: Vector3) -> void:
 	rock.material_override = _material(Color("#777565"))
 	add_child(rock)
 
+func _spawn_enemy_camp() -> void:
+	for i in range(3):
+		var enemy := Node3D.new()
+		enemy.position = Vector3(10.0 + float(i % 2) * 1.4, 0, -3.0 + float(i) * 2.4)
+		enemy.set_meta("health", 80)
+		enemy.set_meta("attack", 7)
+		enemy.set_meta("cooldown", 0.0)
+		add_child(enemy)
+		_cylinder(enemy, Vector3(0,0.48,0), 0.22, 0.75, Color("#713d35"), 8)
+		_cylinder(enemy, Vector3(0,0.98,0), 0.23, 0.16, Color("#b58d69"), 8)
+		_cylinder(enemy, Vector3(0,1.23,0), 0.14, 0.38, Color("#9b765b"), 8)
+		_box(enemy, Vector3(0.25,0.52,0), Vector3(0.14,0.72,0.14), Color("#5d2525"), "RaiderWeapon")
+		enemies.append(enemy)
+
+func _process_combat(delta: float) -> void:
+	combat_cooldown = maxf(0.0, combat_cooldown - delta)
+	if is_instance_valid(combat_target) and is_instance_valid(selected_soldier):
+		if selected_soldier.position.distance_to(combat_target.position) > 1.9:
+			unit_move_target = combat_target.position
+			unit_is_moving = true
+		elif combat_cooldown <= 0.0:
+			var hp := int(combat_target.get_meta("health", 80)) - (12 + troop_level * 4)
+			combat_target.set_meta("health", hp)
+			combat_cooldown = 1.0
+			status_label.text = "حمله انجام شد؛ جان مهاجم: %d" % maxi(0, hp)
+			if hp <= 0:
+				combat_target.queue_free()
+				enemies.erase(combat_target)
+				combat_target = null
+				coins += 25
+				food += 15
+				_refresh_hud()
+				_save_game()
+	for enemy in enemies:
+		if not is_instance_valid(enemy): continue
+		var nearest: Node3D
+		var best := 1.7
+		for unit in soldiers:
+			if not is_instance_valid(unit): continue
+			var distance := enemy.position.distance_to(unit.position)
+			if distance < best:
+				best = distance
+				nearest = unit
+		if nearest:
+			var enemy_cd := maxf(0.0, float(enemy.get_meta("cooldown", 0.0)) - delta)
+			if enemy_cd <= 0.0:
+				var unit_hp := int(nearest.get_meta("health", 100)) - int(enemy.get_meta("attack", 7))
+				nearest.set_meta("health", unit_hp)
+				enemy.set_meta("cooldown", 1.4)
+				if unit_hp <= 0:
+					soldiers.erase(nearest)
+					if selected_soldier == nearest: selected_soldier = null
+					nearest.queue_free()
+					troops = maxi(0, troops - 1)
+					_refresh_hud()
+			else:
+				enemy.set_meta("cooldown", enemy_cd)
+
+func _attack_selected_enemy() -> void:
+	if not is_instance_valid(selected_soldier) or not is_instance_valid(selected_enemy):
+		status_label.text = "ابتدا یک سرباز خودی و یک مهاجم را انتخاب کنید."
+		return
+	combat_target = selected_enemy
+	unit_move_target = selected_enemy.position
+	unit_is_moving = true
+	status_label.text = "فرمان حمله صادر شد."
+
 func _make_soldier(pos: Vector3) -> Node3D:
 	var unit := Node3D.new()
 	unit.position = pos
@@ -514,6 +588,7 @@ func _restore_actions() -> void:
 	_add_button(action_box, "ساخت‌وساز", _show_build_menu)
 	_add_button(action_box, "آموزش نیرو", _train)
 	_add_button(action_box, "ارتقای ساختمان", _upgrade_selected)
+	_add_button(action_box, "حمله به دشمن", _attack_selected_enemy)
 
 func _begin_build(kind: String) -> void:
 	build_kind = kind
@@ -655,6 +730,23 @@ func _pick_world(screen_pos: Vector2) -> void:
 		_refresh_hud()
 		_save_game()
 		return
+	var nearest_enemy: Node3D
+	var enemy_distance := 0.95
+	for enemy in enemies:
+		if not is_instance_valid(enemy): continue
+		var d := Vector2(enemy.position.x-point.x,enemy.position.z-point.z).length()
+		if d < enemy_distance:
+			enemy_distance = d
+			nearest_enemy = enemy
+	if nearest_enemy:
+		selected_enemy = nearest_enemy
+		selected_soldier = null
+		selected_building = null
+		selection_label.text = "مهاجم دشمن"
+		status_label.text = "مهاجم انتخاب شد؛ سپس سرباز خودی را انتخاب و حمله را بزنید."
+		_restore_actions()
+		return
+	selected_enemy = null
 	var nearest_unit: Node3D
 	var unit_distance := 0.95
 	for unit in soldiers:
@@ -705,6 +797,7 @@ func _select_soldier(unit: Node3D) -> void:
 	selection_ring.position = unit.position + Vector3(0,0.06,0)
 	selection_label.text = "سرباز پارسی"
 	status_label.text = "نیرو انتخاب شد؛ نقطه مقصد را لمس کنید."
+	_restore_actions()
 
 func _issue_move_order(screen_pos: Vector2) -> void:
 	if not is_instance_valid(selected_soldier):
