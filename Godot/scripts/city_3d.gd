@@ -320,10 +320,67 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 		"storehouse":
 			_box(root, Vector3(0,0.75,0), Vector3(2.4,1.5,2.0), tier, "Storehouse")
 			_roof(root, Vector3(0,1.6,0), 2.8, 2.35, _roof_color(level))
-		"tower":
+		"tower", "spy_tower":
 			_box(root, Vector3(0,1.0,0), Vector3(1.1,2.0,1.1), tier, "WatchTower")
 			_box(root, Vector3(0,2.08,0), Vector3(1.45,0.18,1.45), tier.darkened(0.2), "TowerCrown")
 			_cone(root, Vector3(0,2.65,0), 0.8, 1.0, _roof_color(level), 8)
+			if kind == "spy_tower":
+				_cylinder(root, Vector3(0,2.9,0), 0.12, 0.8, GOLD, 8)
+		"gold_mine", "silver_mine", "iron_mine":
+			var ore_color := GOLD if kind == "gold_mine" else (Color("#b8c2c8") if kind == "silver_mine" else Color("#675e57"))
+			_box(root, Vector3(0,0.45,0), Vector3(2.1,0.9,1.8), STONE, "MineWorks")
+			_arch(root, Vector3(0,1.1,0.95), 1.2, ore_color)
+			_box(root, Vector3(0,0.12,-1.05), Vector3(0.8,0.18,1.3), WOOD, "OreCart")
+			_cylinder(root, Vector3(-0.75,0.32,-1.05), 0.22, 0.12, DARK, 10)
+			_cylinder(root, Vector3(0.75,0.32,-1.05), 0.22, 0.12, DARK, 10)
+		"cavalry":
+			_box(root, Vector3(0,0.65,0), Vector3(2.8,1.3,2.2), tier, "StableBody")
+			_roof(root, Vector3(0,1.45,0), 3.1, 2.5, _roof_color(level))
+			for x in [-0.75,0.0,0.75]:
+				_box(root, Vector3(x,0.55,1.14), Vector3(0.12,0.95,0.1), WOOD_LIGHT, "StableDivider")
+		"archery":
+			_box(root, Vector3(0,0.55,0), Vector3(2.5,1.1,1.7), tier, "ArcheryHall")
+			_roof(root, Vector3(0,1.25,0), 2.9, 2.1, _roof_color(level))
+			for x in [-1.0,0.0,1.0]:
+				_cylinder(root, Vector3(x,0.7,1.35), 0.28, 0.12, Color("#a34d3e"), 12)
+		"siege_workshop", "weapon_forge":
+			_box(root, Vector3(0,0.65,0), Vector3(2.8,1.3,2.1), tier, "WorkshopBody")
+			_roof(root, Vector3(0,1.45,0), 3.2, 2.45, WOOD)
+			_cylinder(root, Vector3(0.9,1.25,-0.5), 0.28, 1.7, DARK, 10)
+			_box(root, Vector3(-0.8,0.3,1.2), Vector3(0.7,0.4,0.6), GOLD, "ForgeAnvil")
+		"market":
+			_box(root, Vector3(0,0.5,0), Vector3(2.8,1.0,2.2), ADOBE, "MarketHall")
+			_roof(root, Vector3(0,1.15,0), 3.2, 2.6, Color("#9b7049"))
+			for x in [-0.9,0.0,0.9]:
+				_box(root, Vector3(x,0.85,1.25), Vector3(0.55,0.8,0.12), GOLD, "MarketStall")
+		"academy":
+			_box(root, Vector3(0,0.85,0), Vector3(2.5,1.7,2.2), tier, "AcademyBody")
+			_arch(root, Vector3(0,1.65,1.12), 1.1, _accent(level))
+			_dome(root, Vector3(0,2.0,0), 0.8, _roof_color(level))
+		"commander_hall", "war_hall", "clan_hall":
+			_box(root, Vector3(0,0.8,0), Vector3(2.8,1.6,2.4), tier, "CouncilHall")
+			_arch(root, Vector3(0,1.6,1.22), 1.35, GOLD if kind == "commander_hall" else TURQUOISE)
+			_roof(root, Vector3(0,1.75,0), 3.1, 2.7, _roof_color(level))
+			if kind == "war_hall":
+				_box(root, Vector3(0,2.0,-0.3), Vector3(1.1,0.12,0.8), GOLD, "WarTable")
+		"hospital":
+			_box(root, Vector3(0,0.6,0), Vector3(2.7,1.2,2.2), STONE_LIGHT, "HospitalBody")
+			_roof(root, Vector3(0,1.3,0), 3.0, 2.5, Color("#9d7658"))
+			_box(root, Vector3(0,1.05,1.16), Vector3(0.7,0.55,0.08), Color("#a94f43"), "MedicalMark")
+		"military_camp":
+			_box(root, Vector3(0,0.12,0), Vector3(2.7,0.24,2.4), WOOD, "CampGround")
+			for x in [-0.8,0.8]:
+				_cone(root, Vector3(x,0.85,0), 0.9, 1.45, Color("#b99b6d"), 4)
+		"gate":
+			_box(root, Vector3(0,0.9,0), Vector3(2.9,1.8,0.6), tier, "GateWall")
+			_arch(root, Vector3(0,1.2,0.34), 1.25, GOLD)
+			_box(root, Vector3(0,0.65,0.68), Vector3(0.95,1.2,0.12), WOOD, "GateLeaves")
+		"food_store", "wood_store", "iron_store", "silver_store", "gold_store", "storehouse":
+			var store_color := Color("#b68a50") if kind == "gold_store" else (Color("#8d9ba4") if kind == "silver_store" else tier)
+			_box(root, Vector3(0,0.7,0), Vector3(2.3,1.4,2.0), store_color, "ResourceStore")
+			_roof(root, Vector3(0,1.5,0), 2.7, 2.35, _roof_color(level))
+			for i in range(3):
+				_box(root, Vector3(-0.7+float(i)*0.7,0.28,1.08), Vector3(0.42,0.45,0.3), WOOD_LIGHT, "StorageCrate")
 	if level >= 4:
 		_box(root, Vector3(0,0.22,-1.18), Vector3(2.0,0.16,0.12), _accent(level), "UpgradeTrim")
 	if level >= 7:
