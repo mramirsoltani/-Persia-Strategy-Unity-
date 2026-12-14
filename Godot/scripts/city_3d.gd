@@ -6,13 +6,32 @@ const SAVE_PATH := "user://persia_3d_city.json"
 const FIELD_SIZE := 34.0
 const BUILDING_COSTS := {
 	"lumber": {"name":"چوب‌بری", "wood":0, "stone":0},
-	"farm": {"name":"مزرعه", "wood":80, "stone":25},
-	"well": {"name":"آب‌انبار", "wood":70, "stone":45},
-	"mine": {"name":"معدن", "wood":90, "stone":70},
-	"barracks": {"name":"لشکرگاه", "wood":120, "stone":80},
-	"academy": {"name":"دانشگاه فنون جنگ", "wood":160, "stone":130},
-	"storehouse": {"name":"انبار", "wood":85, "stone":55},
-	"tower": {"name":"برج دیدبانی", "wood":100, "stone":110}
+	"farm": {"name":"مزرعه غذا", "wood":80, "stone":25},
+	"gold_mine": {"name":"معدن طلا (فقط یک عدد)", "wood":180, "stone":160},
+	"silver_mine": {"name":"معدن نقره", "wood":145, "stone":120},
+	"iron_mine": {"name":"معدن آهن", "wood":120, "stone":105},
+	"well": {"name":"چشمه آب حیات", "wood":70, "stone":45},
+	"barracks": {"name":"ساختمان پیاده‌نظام", "wood":120, "stone":80},
+	"cavalry": {"name":"اصطبل سواره‌نظام", "wood":155, "stone":125},
+	"archery": {"name":"ساختمان تیراندازان", "wood":135, "stone":100},
+	"siege_workshop": {"name":"کارگاه ماشین جنگی", "wood":190, "stone":155},
+	"market": {"name":"بازار", "wood":130, "stone":100},
+	"academy": {"name":"دانشگاه تحقیقات نیروها", "wood":160, "stone":130},
+	"commander_hall": {"name":"ساختمان فرماندهان", "wood":180, "stone":150},
+	"spy_tower": {"name":"برج جاسوسی", "wood":150, "stone":165},
+	"hospital": {"name":"بیمارستان", "wood":145, "stone":130},
+	"military_camp": {"name":"چادر نظامی", "wood":125, "stone":75},
+	"gate": {"name":"دروازه و دیوار قلعه", "wood":110, "stone":145},
+	"clan_hall": {"name":"ساختمان اتحاد", "wood":170, "stone":140},
+	"food_store": {"name":"انبار غذا", "wood":90, "stone":65},
+	"wood_store": {"name":"انبار چوب", "wood":90, "stone":55},
+	"iron_store": {"name":"انبار آهن", "wood":105, "stone":85},
+	"silver_store": {"name":"انبار نقره", "wood":115, "stone":95},
+	"gold_store": {"name":"خزانه طلا", "wood":135, "stone":120},
+	"weapon_forge": {"name":"ساختمان ارتقای سلاح", "wood":165, "stone":145},
+	"war_hall": {"name":"تالار جنگ", "wood":200, "stone":180},
+	"tower": {"name":"برج دفاعی شهر", "wood":100, "stone":110},
+	"storehouse": {"name":"انبار عمومی", "wood":85, "stone":55}
 }
 const WOOD := Color("#805638")
 const WOOD_LIGHT := Color("#b58a59")
@@ -31,6 +50,10 @@ var coins := 450
 var rare_gold := 3
 var troops := 8
 var troop_level := 1
+var wall_level := 1
+var march_capacity := 100
+var training_capacity := 5
+var city_defense_bonus := 0
 var training_queue := 0
 var training_time := 0.0
 var selected_building: Node3D
@@ -461,6 +484,13 @@ func _make_road(a: Vector3, b: Vector3, width: float) -> void:
 	road.rotation.x = 0
 	road.rotation.z = 0
 
+func _apply_wall_upgrade() -> void:
+	for node in get_children():
+		if node is MeshInstance3D and (node.name == "OuterWall" or node.name == "WallTower"):
+			node.scale.y = 1.0 + float(wall_level - 1) * 0.12
+			if node.material_override is StandardMaterial3D:
+				node.material_override = _material(STONE_LIGHT if wall_level >= 8 else STONE)
+
 func _make_wall_ring() -> void:
 	for side in [-1,1]:
 		_box(self, Vector3(float(side)*14.4,0.65,0), Vector3(0.55,1.3,29), STONE, "OuterWall")
@@ -602,6 +632,15 @@ func _upgrade_selected() -> void:
 	stone -= cost_stone
 	var kind := str(selected_building.get_meta("kind"))
 	var pos: Vector3 = selected_building.get_meta("base_position")
+	if kind == "gate":
+		wall_level = level + 1
+		_apply_wall_upgrade()
+	elif kind == "war_hall":
+		march_capacity = 100 + (level * 25)
+	elif kind == "military_camp":
+		training_capacity = 5 + (level * 2)
+	elif kind == "tower":
+		city_defense_bonus += 10
 	buildings.erase(selected_building)
 	selected_building.queue_free()
 	selected_building = _create_building(kind,pos,level+1)
@@ -663,6 +702,11 @@ func _pick_world(screen_pos: Vector2) -> void:
 			if b.position.distance_to(snapped) < 2.6:
 				status_label.text = "این محل اشغال است."
 				return
+		if build_kind == "gold_mine":
+			for existing in buildings:
+				if is_instance_valid(existing) and str(existing.get_meta("kind", "")) == "gold_mine":
+					status_label.text = "در هر شهر فقط یک معدن طلا مجاز است."
+					return
 		var cost: Dictionary = BUILDING_COSTS[build_kind]
 		if wood < int(cost.wood) or stone < int(cost.stone):
 			status_label.text = "منابع کافی برای ساخت ندارید."
