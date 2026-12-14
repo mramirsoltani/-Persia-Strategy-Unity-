@@ -594,11 +594,37 @@ func _open_world_map() -> void:
 func _on_world_map_action(target_type: String, target_id: String, action: String) -> void:
 	match action:
 		"attack":
-			status_label.text = "فرمان حمله به %s ثبت شد؛ اجرای نبرد بیرون از شهر در مرحله بعد تکمیل می‌شود." % target_id
+			_start_external_battle(target_type, target_id, false)
 		"rally":
-			status_label.text = "درخواست رالی برای %s ثبت شد؛ اتصال اعضای اتحاد و زمان‌بندی سروری هنوز لازم است." % target_id
+			if target_type == "castle":
+				status_label.text = "رالی برای %s آماده ثبت است؛ دعوت و حضور متحدان تا اتصال سرور شبیه‌سازی می‌شود." % target_id
+				_start_external_battle(target_type, target_id, true)
+			else:
+				status_label.text = "برای اردوگاه‌های دیو، فعلاً حمله مستقیم در دسترس است."
 		"spy":
-			status_label.text = "گزارش جاسوسی %s: این داده فعلاً نمایشی است و باید از سرور دریافت شود." % target_id
+			status_label.text = "گزارش جاسوسی %s: اطلاعات فعلاً نمونه است و هنوز از سرور دریافت نمی‌شود." % target_id
+	_refresh_hud()
+
+func _start_external_battle(target_type: String, target_id: String, rally: bool) -> void:
+	if is_instance_valid(active_battle):
+		active_battle.queue_free()
+	var packed := load("res://scenes/battle.tscn") as PackedScene
+	if packed == null:
+		status_label.text = "صحنه نبرد بارگذاری نشد."
+		return
+	active_battle = packed.instantiate()
+	get_tree().root.add_child(active_battle)
+	active_battle.configure_battle(target_id, target_type, troops, rally)
+	active_battle.return_to_city.connect(_return_from_external_battle)
+	visible = false
+	if world_map_overlay:
+		world_map_overlay.visible = false
+
+func _return_from_external_battle() -> void:
+	if is_instance_valid(active_battle):
+		active_battle.queue_free()
+	active_battle = null
+	visible = true
 	_refresh_hud()
 
 func _make_soldier(pos: Vector3) -> Node3D:
