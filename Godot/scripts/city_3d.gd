@@ -145,7 +145,7 @@ func _process(delta: float) -> void:
 		selection_ring.position = selected_soldier.position + Vector3(0,0.06,0)
 
 func _build_world() -> void:
-	# A clean Persian fortified courtyard: no trees, bushes or random clutter.
+	# Persian citadel quarter with separate exterior production districts. No trees.
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
@@ -170,29 +170,33 @@ func _build_world() -> void:
 	add_child(sun)
 
 	# Large walkable ground extends beyond the initial camera frame.
-	_box(self, Vector3(0,-0.55,0), Vector3(100.0,1.0,100.0), Color("#766b59"), "Terrain")
-	_box(self, Vector3(0,-0.015,0), Vector3(42.0,0.12,42.0), Color("#b6a486"), "CourtyardBase")
-	_box(self, Vector3(0,0.055,0), Vector3(35.0,0.08,35.0), Color("#c8b99a"), "InnerPaving")
-	for offset in [-17.2,17.2]:
-		_box(self, Vector3(offset,0.12,0), Vector3(0.34,0.16,35.0), Color("#8f7657"), "PavingBorder")
-		_box(self, Vector3(0,0.12,offset), Vector3(35.0,0.16,0.34), Color("#8f7657"), "PavingBorder")
-	_make_road(Vector3(0,0.18,0), Vector3(0.0,0.18,16.0), 2.8)
-	_make_road(Vector3(-16,0.18,1.0), Vector3(16,0.18,1.0), 2.4)
-	for z in [-12.0,-8.0,8.0,12.0]:
-		for x in [-12.0,-8.0,8.0,12.0]:
+	_box(self, Vector3(-3,-0.55,3), Vector3(110.0,1.0,110.0), Color("#766b59"), "Terrain")
+	# Offset royal quarter leaves a dedicated production belt outside-left and in front.
+	_box(self, Vector3(5,-0.015,-5), Vector3(30.0,0.12,30.0), Color("#b6a486"), "CitadelCourtyard")
+	_box(self, Vector3(5,0.055,-5), Vector3(25.0,0.08,25.0), Color("#c8b99a"), "InnerPaving")
+	_box(self, Vector3(-21,0.02,0), Vector3(16.0,0.14,31.0), Color("#9b835f"), "WesternProductionDistrict")
+	_box(self, Vector3(4,0.02,20), Vector3(37.0,0.14,15.0), Color("#a18a62"), "FrontWorkshopDistrict")
+	_box(self, Vector3(-21,0.12,0), Vector3(0.32,0.16,30.0), Color("#c4ad83"), "WesternDistrictBorder")
+	_box(self, Vector3(4,0.12,27.5), Vector3(37.0,0.16,0.32), Color("#c4ad83"), "FrontDistrictBorder")
+	_make_road(Vector3(5,0.18,10), Vector3(5,0.18,31), 3.2)
+	_make_road(Vector3(-13,0.18,-5), Vector3(-29,0.18,-5), 2.6)
+	_make_road(Vector3(-13,0.18,3), Vector3(-29,0.18,3), 2.6)
+	for z in [-14.0,-9.0,-1.0,4.0]:
+		for x in [-5.0,1.0,9.0,15.0]:
 			_box(self, Vector3(x,0.13,z), Vector3(1.05,0.035,1.05), Color("#a48b68"), "StoneInlay")
 			_box(self, Vector3(x,0.155,z), Vector3(0.55,0.025,0.55), Color("#477f7b"), "TurquoiseInlay")
 	_make_wall_ring()
+	_make_persian_outer_districts()
 
 func _build_camera() -> void:
 	camera_pivot = Node3D.new()
-	camera_pivot.position = Vector3(0,0,0)
+	camera_pivot.position = Vector3(-3,0,5)
 	add_child(camera_pivot)
 	camera = Camera3D.new()
-	camera.position = Vector3(0,27,30)
+	camera.position = Vector3(0,34,38)
 	camera.rotation_degrees = Vector3(-42,0,0)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 36.0
+	camera.size = 48.0
 	camera.current = true
 	camera_pivot.add_child(camera)
 
@@ -281,26 +285,33 @@ func _add_button(parent: Control, caption: String, action: Callable) -> void:
 func _setup_build_slots() -> void:
 	build_slot_positions.clear()
 	slot_markers.clear()
-	for x in [-10.0, -5.0, 0.0, 5.0, 10.0]:
-		for z in [-10.0, -5.0, 0.0, 5.0, 10.0]:
-			if absf(x) > 10.0 or absf(z) > 10.0:
-				continue
-			var pos := Vector3(x, 0.0, z)
-			if _building_near(pos, 2.7):
-				continue
-			build_slot_positions.append(pos)
-			var marker := MeshInstance3D.new()
-			var pad := BoxMesh.new()
-			pad.size = Vector3(3.15, 0.055, 3.15)
-			marker.mesh = pad
-			marker.position = pos + Vector3(0, 0.075, 0)
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color("#d5c4a0")
-			mat.roughness = 0.9
-			marker.material_override = mat
-			marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(marker)
-			slot_markers.append(marker)
+	var inner_slots := [
+		Vector3(-5,0,-14), Vector3(1,0,-14), Vector3(9,0,-14), Vector3(15,0,-14),
+		Vector3(-5,0,-8), Vector3(15,0,-8), Vector3(-5,0,-1), Vector3(15,0,-1),
+		Vector3(1,0,3), Vector3(9,0,3), Vector3(15,0,3)
+	]
+	var resource_slots := [
+		Vector3(-20,0,-12), Vector3(-26,0,-12), Vector3(-20,0,-5), Vector3(-26,0,-5),
+		Vector3(-20,0,2), Vector3(-26,0,2), Vector3(-20,0,9), Vector3(-26,0,9)
+	]
+	var workshop_slots := [
+		Vector3(-10,0,19), Vector3(-4,0,19), Vector3(2,0,19), Vector3(8,0,19), Vector3(14,0,19),
+		Vector3(-10,0,25), Vector3(-4,0,25), Vector3(2,0,25), Vector3(8,0,25), Vector3(14,0,25)
+	]
+	for pos in inner_slots + resource_slots + workshop_slots:
+		build_slot_positions.append(pos)
+		var marker := MeshInstance3D.new()
+		var pad := BoxMesh.new()
+		pad.size = Vector3(3.7, 0.07, 3.7)
+		marker.mesh = pad
+		marker.position = pos + Vector3(0, 0.09, 0)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("#d5c4a0") if pos.x > -12.0 and pos.z < 12.0 else Color("#b9a078")
+		mat.roughness = 0.92
+		marker.material_override = mat
+		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(marker)
+		slot_markers.append(marker)
 	_refresh_build_slots()
 
 func _building_near(pos: Vector3, radius: float) -> bool:
@@ -315,13 +326,13 @@ func _refresh_build_slots() -> void:
 			slot_markers[i].visible = not _building_near(build_slot_positions[i], 2.7)
 
 func _spawn_initial_city() -> void:
-	_create_building("citadel", Vector3(0,0,0), 1)
-	_create_building("lumber", Vector3(-7,0,-5), 1)
-	_create_building("farm", Vector3(7,0,-5), 1)
-	_create_building("well", Vector3(-7,0,5), 1)
-	_create_building("barracks", Vector3(7,0,5), 1)
+	_create_building("citadel", Vector3(5,0,-5), 1)
+	_create_building("lumber", Vector3(-20,0,-5), 1)
+	_create_building("farm", Vector3(-20,0,2), 1)
+	_create_building("well", Vector3(-26,0,2), 1)
+	_create_building("barracks", Vector3(11,0,-5), 1)
 	for i in range(8):
-		var soldier := _make_soldier(Vector3(-4.0 + float(i)*0.45,0,5.2))
+		var soldier := _make_soldier(Vector3(2.0 + float(i)*0.45,0,1.0))
 		soldiers.append(soldier)
 
 func _create_building(kind: String, pos: Vector3, level: int) -> Node3D:
@@ -691,12 +702,33 @@ func _apply_wall_upgrade() -> void:
 				node.material_override = _material(STONE_LIGHT if wall_level >= 8 else STONE)
 
 func _make_wall_ring() -> void:
+	var cx := 5.0
+	var cz := -5.0
+	var half := 14.4
 	for side in [-1,1]:
-		_box(self, Vector3(float(side)*14.4,0.65,0), Vector3(0.55,1.3,29), STONE, "OuterWall")
-		_box(self, Vector3(0,0.65,float(side)*14.4), Vector3(29,1.3,0.55), STONE, "OuterWall")
-	for x in [-14.4,14.4]:
-		for z in [-14.4,14.4]:
-			_box(self, Vector3(x,1.0,z), Vector3(1.5,2.0,1.5), STONE_LIGHT, "WallTower")
+		_box(self, Vector3(cx + float(side)*half,0.85,cz), Vector3(0.7,1.7,29), STONE, "OuterWall")
+		_box(self, Vector3(cx + float(side)*half,1.75,cz), Vector3(1.0,0.22,29), STONE_LIGHT, "WallWalk")
+	_box(self, Vector3(cx,0.85,cz-half), Vector3(29,1.7,0.7), STONE, "OuterWall")
+	_box(self, Vector3(cx,1.75,cz-half), Vector3(29,0.22,1.0), STONE_LIGHT, "WallWalk")
+	_box(self, Vector3(cx-8.2,0.85,cz+half), Vector3(12.6,1.7,0.7), STONE, "OuterWall")
+	_box(self, Vector3(cx+8.2,0.85,cz+half), Vector3(12.6,1.7,0.7), STONE, "OuterWall")
+	_box(self, Vector3(cx,1.05,cz+half), Vector3(4.0,2.1,1.0), ADOBE, "PersianGatehouse")
+	_arch(self, Vector3(cx,1.0,cz+half+0.25), 3.5, TURQUOISE)
+	for x in [cx-half,cx+half]:
+		for z in [cz-half,cz+half]:
+			_cylinder(self, Vector3(x,1.35,z), 1.05, 2.7, STONE_LIGHT, 12)
+			_dome(self, Vector3(x,2.9,z), 0.85, TURQUOISE)
+
+func _make_persian_outer_districts() -> void:
+	for x in [-28.0,-14.0]:
+		_box(self, Vector3(x,0.5,0), Vector3(0.32,1.0,31.0), STONE, "OuterDistrictWall")
+	for z in [12.0,28.0]:
+		_box(self, Vector3(4,0.5,z), Vector3(37.0,1.0,0.32), STONE, "WorkshopDistrictWall")
+	_box(self, Vector3(-28.2,0.22,3.0), Vector3(0.42,0.12,24.0), Color("#397d89"), "IrrigationCanal")
+	for row in range(5):
+		_box(self, Vector3(-22.8,0.20,-8.0+float(row)*4.0), Vector3(8.0,0.18,1.15), Color("#8c754c"), "FarmRidge")
+	for x in [-12.0,-6.0,0.0,6.0,12.0,18.0]:
+		_box(self, Vector3(x,0.16,20.0), Vector3(0.16,0.08,13.0), Color("#c1aa82"), "WorkshopPaving")
 
 func _make_tree(pos: Vector3) -> void:
 	var variation := int(absf(pos.x * 17.0 + pos.z * 31.0)) % 3
@@ -1126,7 +1158,7 @@ func _refresh_hud() -> void:
 		resource_label.text = "چوب %d | سنگ %d | آهن %d | نقره %d | غذا %d | آب %d | سکه %d | طلا %d | نیرو %d (سطح %d)" % [wood,stone,iron,silver,food,water,coins,rare_gold,troops,troop_level]
 
 func _save_game() -> void:
-	var data := {"wood":wood,"stone":stone,"iron":iron,"silver":silver,"gold_mine_progress":gold_mine_progress,"food":food,"water":water,"coins":coins,"rare_gold":rare_gold,"troops":troops,"troop_level":troop_level,"buildings":[]}
+	var data := {"city_layout_version":2,"wood":wood,"stone":stone,"iron":iron,"silver":silver,"gold_mine_progress":gold_mine_progress,"food":food,"water":water,"coins":coins,"rare_gold":rare_gold,"troops":troops,"troop_level":troop_level,"buildings":[]}
 	for b in buildings:
 		data.buildings.append({"kind":b.get_meta("kind"),"level":b.get_meta("level"),"x":b.position.x,"z":b.position.z})
 	var file := FileAccess.open(SAVE_PATH,FileAccess.WRITE)
@@ -1149,7 +1181,7 @@ func _load_game() -> void:
 	rare_gold = int(data.get("rare_gold",rare_gold))
 	troops = int(data.get("troops",troops))
 	troop_level = int(data.get("troop_level",troop_level))
-	if data.has("buildings") and data.buildings is Array:
+	if int(data.get("city_layout_version", 0)) >= 2 and data.has("buildings") and data.buildings is Array:
 		for b in buildings: b.queue_free()
 		buildings.clear()
 		for item in data.buildings:
