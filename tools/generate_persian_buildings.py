@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Original stylized Persian low-poly building asset generator for Godot (GLB)."""
+import os, math
+import numpy as np
+import trimesh
+from trimesh.visual.material import PBRMaterial
+
+OUT=os.path.join(os.path.dirname(__file__),"..","Godot","assets","models")
+os.makedirs(OUT,exist_ok=True)
+C={
+"sand":(190,166,124,255),"cream":(224,207,166,255),"stone":(145,139,125,255),"light":(196,187,165,255),
+"dark":(55,49,42,255),"turq":(35,122,126,255),"turq2":(67,160,157,255),"gold":(213,164,72,255),
+"wood":(108,67,40,255),"wood2":(166,112,62,255),"roof":(143,75,52,255),"red":(151,65,52,255),
+"water":(42,128,154,255),"crop":(174,158,76,255),"green":(119,143,62,255),"iron":(79,87,89,255),"silver":(177,190,197,255)}
+scene=None
+def add(m,n,c):
+ m.visual=trimesh.visual.TextureVisuals(material=PBRMaterial(name=c,baseColorFactor=C[c],metallicFactor=.12 if c in ("gold","iron","silver") else .02,roughnessFactor=.42 if c in ("gold","silver") else .74))
+ scene.add_geometry(m,node_name=n,geom_name=n)
+def box(n,p,s,c):
+ m=trimesh.creation.box(extents=s);m.apply_translation(p);add(m,n,c)
+def cyl(n,p,r,h,c,k=16):
+ m=trimesh.creation.cylinder(radius=r,height=h,sections=k);m.apply_translation(p);add(m,n,c)
+def cone(n,p,r,h,c,k=12):
+ m=trimesh.creation.cone(radius=r,height=h,sections=k);m.apply_translation(p);add(m,n,c)
+def ball(n,p,s,c):
+ m=trimesh.creation.icosphere(subdivisions=2);m.apply_scale(s);m.apply_translation(p);add(m,n,c)
+def roof(n,x,y,z,w,d,h,c):
+ v=np.array([[x-w/2,y,z-d/2],[x+w/2,y,z-d/2],[x+w/2,y,z+d/2],[x-w/2,y,z+d/2],[x,y+h,z]])
+ f=np.array([[0,1,4],[1,2,4],[2,3,4],[3,0,4],[0,3,2],[0,2,1]])
+ add(trimesh.Trimesh(vertices=v,faces=f),n,c)
+def gable(n,x,y,z,w,d,h,c):
+ v=np.array([[x-w/2,y,z-d/2],[x+w/2,y,z-d/2],[x,y+h,z-d/2],[x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x,y+h,z+d/2]])
+ f=np.array([[0,1,2],[3,5,4],[0,2,5],[0,5,3],[1,4,5],[1,5,2],[0,3,4],[0,4,1]])
+ add(trimesh.Trimesh(vertices=v,faces=f),n,c)
+def arch(n,x,y,z,w,h,d,c):
+ r=w/2; spring=y+h*.52
+ box(n+"_jambL",(x-r+.07,y+h*.25,z),(.14,h*.5,d),c);box(n+"_jambR",(x+r-.07,y+h*.25,z),(.14,h*.5,d),c)
+ for i in range(9):
+  a=math.pi*i/8;m=trimesh.creation.box(extents=(.17,.17,d));m.apply_transform(trimesh.transformations.rotation_matrix(-a,[0,0,1]));m.apply_translation([x+math.cos(a)*r,spring+math.sin(a)*h*.48,z]);add(m,n+"_stone"+str(i),c)
+def foundation(n):
+ box(n+"_foot",(0,.16,0),(5.5,.32,5),"dark");box(n+"_plinth",(0,.39,0),(5.15,.16,4.7),"cream")
+def build(kind):
+ global scene
+ scene=trimesh.Scene();foundation(kind)
+ if kind=="citadel":
+  box("keep",(0,1.55,0),(3.75,2.25,3.55),"sand");box("keep_cornice",(0,2.72,0),(4.05,.22,3.85),"light")
+  box("upper_keep",(0,3.55,-.05),(2.65,1.55,2.65),"stone");box("upper_cornice",(0,4.38,-.05),(2.95,.18,2.95),"cream")
+  for x in (-1.85,1.85):
+   for z in (-1.75,1.75):
+    cyl("tower",(x,2.75,z),.63,2.45,"stone",10);cyl("tower_band",(x,4,z),.69,.18,"gold",10);cone("tower_cap",(x,4.65,z),.73,1.15,"turq",10);ball("finial",(x,5.25,z),(.13,.18,.13),"gold")
+  box("gatehouse",(0,1.25,2.02),(1.85,2.25,.65),"stone");box("gate_dark",(0,.95,2.38),(1.05,1.65,.12),"dark");arch("gate_arch",0,.35,2.48,1.5,2,.22,"cream")
+  for i in range(4):box("stair"+str(i),(0,.2+i*.07,2.9+i*.22),(2.3-i*.18,.16,.35),"light")
+  for x in (-1,1):
+   box("window",(x,3.5,1.29),(.38,.65,.08),"turq");box("lintel",(x,3.88,1.34),(.55,.12,.12),"gold")
+  box("tile_band",(0,2.85,1.82),(3.6,.18,.08),"turq")
+  for x in (-1.25,-.65,0,.65,1.25):ball("tile_rosette",(x,2.86,1.9),(.1,.1,.06),"gold")
+  cyl("dome_drum",(0,4.62,-.05),.95,.42,"light");ball("dome",(0,5.12,-.05),(1.02,.78,1.02),"turq");cone("dome_spire",(0,5.98,-.05),.19,.48,"gold")
+  for x in (-2.35,2.35):
+   cyl("banner_pole",(x,2.4,2),.055,3.5,"gold",8);box("banner",(x,3.45,2),(.72,.88,.06),"red");ball("banner_badge",(x,3.48,2.045),(.17,.22,.05),"gold")
+ elif kind=="lumber":
+  box("mill_body",(0,1,0),(3.45,1.35,2.55),"wood");box("front_beam",(0,1.62,1.32),(3.65,.18,.18),"wood2")
+  for x in (-1.45,1.45):box("support",(x,1,1.18),(.18,1.7,.18),"wood2")
+  gable("roof",0,1.78,0,4,3.15,1.18,"roof")
+  for z in (-1.2,-.6,0,.6,1.2):box("roof_tile",(0,2.32,z),(4.08,.1,.13),"red")
+  for row in range(3):
+   for j in range(4):
+    x=-1.1+j*.72;y=.48+row*.32;cyl("log",(x,y,-1.72),.18,.88,"wood2",12);cyl("log_end",(x,y,-1.26),.145,.035,"cream",12)
+  box("saw_table",(1.2,.78,1.75),(1.35,.18,.72),"wood2");cyl("saw_blade",(1.2,1.15,1.7),.48,.08,"silver",24);cyl("saw_hub",(1.2,1.15,1.76),.12,.1,"gold")
+ elif kind=="farm":
+  box("house",(0,.95,.2),(2.7,1.45,2.3),"sand");box("house_plinth",(0,.42,.2),(2.95,.18,2.55),"stone");arch("porch",0,.35,1.42,1.3,1.65,.18,"cream")
+  box("door",(0,.85,1.37),(.68,1,.07),"dark");roof("adobe_roof",0,1.75,.2,3.25,2.85,.95,"red");box("roof_ridge",(0,2.55,.2),(.28,.13,2.4),"turq")
+  for x in (-.9,.9):box("window",(x,1,1.37),(.42,.48,.07),"turq");box("window_lintel",(x,1.28,1.43),(.56,.1,.09),"gold")
+  for row in range(4):
+   z=-2.25+row*.82;box("furrow",(0,.28,z),(4.6,.18,.58),"dark")
+   for col in range(9):
+    x=-2+col*.5;cone("crop",(x,.58,z),.12,.55,"crop",7);ball("crop_leaf",(x,.82,z),(.14,.12,.13),"green")
+  box("water_channel",(2.55,.26,0),(.42,.12,4.8),"water");box("channel_lip",(2.55,.36,0),(.62,.08,4.95),"light")
+ elif kind.endswith("_mine"):
+  ore=kind.split("_")[0];metal={"iron":"iron","silver":"silver","gold":"gold"}[ore]
+  box("rock_left",(-1,1,-.3),(1.65,1.9,2.4),"stone");box("rock_right",(1,1,-.3),(1.65,1.9,2.4),"light");roof("rock_overhang",0,1.72,-.25,3.5,2.8,.95,"dark")
+  box("entrance",(0,.83,1),(1.25,1.5,.1),"dark")
+  for x in (-.72,.72):box("timber_post",(x,.85,1.08),(.16,1.75,.18),"wood2")
+  box("timber_lintel",(0,1.68,1.08),(1.65,.18,.2),"wood2")
+  for x,z in [(-1.55,1.4),(-1.1,1.75),(1.35,1.45),(1.7,1.7)]:ball("ore_vein",(x,.55,z),(.42,.32,.38),metal)
+  box("ore_cart",(0,.55,2),(1.2,.18,.85),"wood")
+  for x in (-.48,.48):cyl("cart_wheel",(x,.35,2),.25,.14,"dark",12)
+ elif kind=="barracks":
+  box("hall",(0,1.05,0),(3.8,1.55,2.75),"stone");box("stone_course",(0,.52,0),(4,.22,2.95),"light")
+  for x in (-1.35,0,1.35):cyl("porch_column",(x,1.15,1.48),.16,1.55,"cream",12);cyl("column_cap",(x,1.93,1.48),.25,.14,"gold",12)
+  roof("turquoise_roof",0,1.92,0,4.35,3.25,1.15,"turq");box("finial_base",(0,3.13,0),(.55,.18,.55),"gold");cone("finial",(0,3.48,0),.24,.55,"gold")
+  arch("entry",0,.38,1.48,1.25,1.65,.18,"cream");box("entry_dark",(0,.88,1.43),(.65,1,.08),"dark")
+  for x in (-2.15,2.15):
+   box("rack",(x,.9,.8),(.14,1.5,.14),"wood")
+   for j in range(3):box("spear",(x-.18+j*.18,1.65,.8),(.035,1.5,.035),"wood2");cone("spear_tip",(x-.18+j*.18,2.42,.8),.09,.2,"silver",8)
+ scene.export(os.path.join(OUT,kind+".glb"))
+for k in ("citadel","lumber","farm","iron_mine","silver_mine","gold_mine","barracks"):
+ build(k);print("generated",k)
