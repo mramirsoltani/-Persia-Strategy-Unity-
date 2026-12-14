@@ -8,9 +8,9 @@ from trimesh.visual.material import PBRMaterial
 OUT=os.path.join(os.path.dirname(__file__),"..","Godot","assets","models")
 os.makedirs(OUT,exist_ok=True)
 C={
-"sand":(190,166,124,255),"cream":(224,207,166,255),"stone":(145,139,125,255),"light":(196,187,165,255),
-"dark":(55,49,42,255),"turq":(35,122,126,255),"turq2":(67,160,157,255),"gold":(213,164,72,255),
-"wood":(108,67,40,255),"wood2":(166,112,62,255),"roof":(143,75,52,255),"red":(151,65,52,255),
+"sand":(164,139,102,255),"cream":(190,177,150,255),"stone":(112,111,105,255),"light":(164,160,148,255),
+"dark":(43,40,36,255),"turq":(29,100,103,255),"turq2":(49,128,126,255),"gold":(169,128,56,255),
+"wood":(90,58,39,255),"wood2":(135,91,54,255),"roof":(111,57,43,255),"red":(132,58,46,255),
 "water":(42,128,154,255),"crop":(174,158,76,255),"green":(119,143,62,255),"iron":(79,87,89,255),"silver":(177,190,197,255)}
 scene=None
 def add(m,n,c):
@@ -79,6 +79,26 @@ def build(kind):
    ball("iwan_tile_rosette",(x,2.3,2.65),(.07,.07,.045),"gold")
   for i in range(6):
    box("wide_entry_step",(0,.12+i*.045,2.85+i*.25),(2.5-i*.13,.12,.38),"light")
+  # Side reception wings and a raised ceremonial terrace make the keep read as a
+  # connected fortress complex rather than a small isolated house.
+  for x in (-2.25,2.25):
+   box("side_wing",(x,1.42,-.15),(1.35,1.75,2.85),"sand")
+   box("side_wing_plinth",(x,.58,-.15),(1.52,.22,3.02),"stone")
+   gable("side_wing_roof",x,2.3,-.15,1.72,3.18,.92,"red")
+   for z in (-.92,.55):
+    box("side_wing_window",(x,1.55,z+1.0),(.36,.52,.08),"turq")
+    box("side_wing_lintel",(x,1.86,z+1.0),(.52,.12,.12),"gold")
+  box("ceremonial_terrace",(0,.48,3.2),(5.15,.22,1.75),"light")
+  for i in range(5):
+   box("terrace_step",(0,.14+i*.07,3.95+i*.22),(4.9-i*.28,.14,.42),"stone")
+  for y in (1.05,1.55,2.05):
+   box("front_carved_course",(0,y,1.88),(3.55,.055,.07),"light")
+  for x in (-1.25,-.65,0,.65,1.25):
+   box("front_recessed_panel",(x,2.48,1.9),(.34,.38,.07),"dark")
+   box("front_panel_tile",(x,2.48,1.95),(.19,.23,.035),"turq")
+  for x in (-1.8,1.8):
+   for z in (-1.4,1.4):
+    box("corner_quoin",(x,1.45,z),(.24,2.15,.24),"light")
   # Remove all banners/flags; the identity comes from architecture, not flags.
  elif kind=="lumber":
   box("mill_body",(0,1,0),(3.45,1.35,2.55),"wood");box("front_beam",(0,1.62,1.32),(3.65,.18,.18),"wood2")
