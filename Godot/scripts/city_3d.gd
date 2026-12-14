@@ -45,9 +45,6 @@ var build_kind := ""
 var buildings: Array[Node3D] = []
 var soldiers: Array[Node3D] = []
 var enemies: Array[Node3D] = []
-var selected_enemy: Node3D
-var combat_target: Node3D
-var combat_cooldown := 0.0
 var camera: Camera3D
 var camera_pivot: Node3D
 var drag_active := false
@@ -537,7 +534,7 @@ func _restore_actions() -> void:
 	_add_button(action_box, "ساخت‌وساز", _show_build_menu)
 	_add_button(action_box, "آموزش نیرو", _train)
 	_add_button(action_box, "ارتقای ساختمان", _upgrade_selected)
-	_add_button(action_box, "حمله به دشمن", _attack_selected_enemy)
+	_add_button(action_box, "نقشه جهان", _open_world_map)
 
 func _begin_build(kind: String) -> void:
 	build_kind = kind
