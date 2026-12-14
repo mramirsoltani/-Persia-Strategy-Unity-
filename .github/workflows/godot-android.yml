@@ -63,7 +63,7 @@ jobs:
 
       - name: Generate original Persian 3D building assets
         run: |
-          python3 -m pip install --user numpy trimesh
+          python3 -m pip install --break-system-packages numpy trimesh
           python3 tools/generate_persian_buildings.py
           test -s Godot/assets/models/citadel.glb
           test -s Godot/assets/models/farm.glb
