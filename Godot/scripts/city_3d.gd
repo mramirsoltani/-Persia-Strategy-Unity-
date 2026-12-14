@@ -834,6 +834,8 @@ func _show_build_menu() -> void:
 	var available := 0
 	for key in BUILDING_COSTS:
 		var data: Dictionary = BUILDING_COSTS[key]
+		if not _building_allowed_at_plot(str(key), selected_plot):
+			continue
 		if key == "gold_mine" and _has_building_kind("gold_mine"):
 			continue
 		if wood < int(data.wood) or stone < int(data.stone):
@@ -854,6 +856,14 @@ func _show_build_menu() -> void:
 	cancel.text = "انصراف"
 	cancel.pressed.connect(_close_context)
 	action_box.add_child(cancel)
+
+
+func _building_allowed_at_plot(kind: String, plot: Vector3) -> bool:
+	if plot.x < -12.0:
+		return kind in ["lumber","farm","gold_mine","silver_mine","iron_mine","well"]
+	if plot.z > 12.0:
+		return kind in ["siege_workshop","weapon_forge","barracks","cavalry","archery","market"]
+	return not kind in ["lumber","farm","gold_mine","silver_mine","iron_mine","well","siege_workshop"]
 
 func _has_building_kind(kind: String) -> bool:
 	for building in buildings:
