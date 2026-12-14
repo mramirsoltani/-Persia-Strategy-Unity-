@@ -355,7 +355,7 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 		if packed_model != null:
 			var model_instance := packed_model.instantiate() as Node3D
 			if model_instance != null:
-				model_instance.scale = Vector3.ONE * 0.58
+				model_instance.scale = Vector3.ONE * (0.78 if kind == "citadel" else 0.62)
 				root.add_child(model_instance)
 				_add_model_level_details(root, kind, level)
 				return
