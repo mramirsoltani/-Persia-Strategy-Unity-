@@ -353,10 +353,6 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 			_roof(root, Vector3(0,1.15,0), 3.2, 2.6, Color("#9b7049"))
 			for x in [-0.9,0.0,0.9]:
 				_box(root, Vector3(x,0.85,1.25), Vector3(0.55,0.8,0.12), GOLD, "MarketStall")
-		"academy":
-			_box(root, Vector3(0,0.85,0), Vector3(2.5,1.7,2.2), tier, "AcademyBody")
-			_arch(root, Vector3(0,1.65,1.12), 1.1, _accent(level))
-			_dome(root, Vector3(0,2.0,0), 0.8, _roof_color(level))
 		"commander_hall", "war_hall", "clan_hall":
 			_box(root, Vector3(0,0.8,0), Vector3(2.8,1.6,2.4), tier, "CouncilHall")
 			_arch(root, Vector3(0,1.6,1.22), 1.35, GOLD if kind == "commander_hall" else TURQUOISE)
@@ -375,7 +371,7 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 			_box(root, Vector3(0,0.9,0), Vector3(2.9,1.8,0.6), tier, "GateWall")
 			_arch(root, Vector3(0,1.2,0.34), 1.25, GOLD)
 			_box(root, Vector3(0,0.65,0.68), Vector3(0.95,1.2,0.12), WOOD, "GateLeaves")
-		"food_store", "wood_store", "iron_store", "silver_store", "gold_store", "storehouse":
+		"food_store", "wood_store", "iron_store", "silver_store", "gold_store":
 			var store_color := Color("#b68a50") if kind == "gold_store" else (Color("#8d9ba4") if kind == "silver_store" else tier)
 			_box(root, Vector3(0,0.7,0), Vector3(2.3,1.4,2.0), store_color, "ResourceStore")
 			_roof(root, Vector3(0,1.5,0), 2.7, 2.35, _roof_color(level))
