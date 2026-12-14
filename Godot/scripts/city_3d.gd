@@ -337,6 +337,17 @@ func _create_building(kind: String, pos: Vector3, level: int) -> Node3D:
 	return root
 
 func _building_model(root: Node3D, kind: String, level: int) -> void:
+	# Prefer original, optimized GLB art assets generated for this project.
+	var model_path := "res://assets/models/" + kind + ".glb"
+	if ResourceLoader.exists(model_path):
+		var packed_model := load(model_path) as PackedScene
+		if packed_model != null:
+			var model_instance := packed_model.instantiate() as Node3D
+			if model_instance != null:
+				model_instance.scale = Vector3.ONE * 0.58
+				root.add_child(model_instance)
+				_add_model_level_details(root, kind, level)
+				return
 	var tier := _tier_material(level)
 	var h := 1.0 + float(level) * 0.045
 	var footprint := 2.2 + float(level) * 0.025
@@ -522,6 +533,29 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 			var y := 0.35 + float(band_index) * 0.16
 			_box(root, Vector3(0, y, footprint * 0.51), Vector3(footprint * 0.82, 0.035, 0.035), _accent(level), "FacadeBand")
 	_add_architectural_finish(root, kind, level, footprint, h, tier)
+
+func _add_model_level_details(root: Node3D, kind: String, level: int) -> void:
+	# Distinct construction eras remain visible on top of the original base mesh.
+	if level >= 4 and level <= 6:
+		for side in [-1, 1]:
+			_box(root, Vector3(float(side)*1.12, 0.95, 0.0), Vector3(0.13, 1.15, 2.45), WOOD_LIGHT, "TimberUpgradeBrace")
+	if level >= 7 and level <= 8:
+		for side in [-1, 1]:
+			_box(root, Vector3(float(side)*1.27, 1.35, 0.0), Vector3(0.24, 1.65, 2.7), ADOBE, "AdobeUpgradeWing")
+	if level >= 9 and level <= 11:
+		for side in [-1, 1]:
+			_cylinder(root, Vector3(float(side)*1.28, 1.45, 0.0), 0.16, 2.2, STONE_LIGHT, 10)
+	if level >= 12 and level <= 13:
+		_box(root, Vector3(0, 2.18, 1.34), Vector3(2.85, 0.13, 0.12), TURQUOISE, "TurquoiseUpgradeFrieze")
+	if level >= 14:
+		for side in [-1, 1]:
+			_cylinder(root, Vector3(float(side)*1.22, 2.35, 0.0), 0.12, 2.65, GOLD, 10)
+		_box(root, Vector3(0, 2.75, 0), Vector3(2.7, 0.12, 2.7), GOLD.darkened(0.16), "RoyalUpgradeCornice")
+	if level >= 17 and kind != "citadel":
+		_dome(root, Vector3(0, 2.95, 0), 0.62, TURQUOISE)
+	if level >= 18:
+		for side in [-1, 1]:
+			_cone(root, Vector3(float(side)*1.2, 3.05, 0), 0.25, 0.7, GOLD, 10)
 
 func _add_architectural_finish(root: Node3D, kind: String, level: int, footprint: float, h: float, tier: Color) -> void:
 	# Common architectural language: carved stone plinths, framed openings,
