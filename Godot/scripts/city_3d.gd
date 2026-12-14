@@ -193,12 +193,17 @@ func _build_camera() -> void:
 	camera_pivot.position = Vector3.ZERO
 	add_child(camera_pivot)
 	camera = Camera3D.new()
-	camera.position = Vector3(0,31,34)
-	camera.look_at(Vector3(-3.0,0.0,3.0), Vector3.UP)
+	camera.position = Vector3(0, 31, 34)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 36.5
-	camera.current = true
+	camera.far = 220.0
+	# Camera3D.look_at uses the node's global transform. Add it to the active
+	# scene tree first, then aim it; doing this before add_child can leave the
+	# camera facing its default -Z direction and show only the grey sky.
 	camera_pivot.add_child(camera)
+	camera.look_at(Vector3(-3.0, 0.0, 3.0), Vector3.UP)
+	camera.make_current()
+
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
