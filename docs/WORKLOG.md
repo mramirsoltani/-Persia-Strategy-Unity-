@@ -377,3 +377,7 @@
 - نسخه Android به 0.4.0 و version code به 4 افزایش یافت.
 - مراجع تحقیق هنری: Ocellus برای خط تولید مدل‌سازی/مجسمه‌سازی/Look Development/نورپردازی Clash of Clans؛ Jonathan Bacheter/Surface Digital برای خوانایی مدل‌ها در اندازه موبایل و pipeline Maya/ZBrush/Substance/Arnold؛ مقاله معماری ماژولار محیط بازی برای تنوع کنترل‌شده و کارایی asset kit.
 - هنوز build و smoke test این نسخه اجرا نشده‌اند و کیفیت نهایی GLBها پس از import و نمایش در Godot باید ارزیابی شود. تست واقعی روی گوشی هم پس از تولید APK لازم است.
+
+
+- CI run #36 برای نسخه 0.4.0 با شناسه `49188086272` صف‌بندی و شروع شد. در آخرین بررسی، job هنوز در مرحله `Install Android platform and build tools` در حال اجرا بود؛ مرحله تولید GLB، import و smoke test هنوز شروع نشده‌اند. بنابراین هنوز APK جدید یا نتیجه تست نهایی وجود ندارد.
+- پس از صف‌بندی، trigger موقت push حذف و workflow دوباره به `workflow_dispatch` محدود شد.
