@@ -30,6 +30,7 @@ var water := 300
 var coins := 450
 var rare_gold := 3
 var troops := 8
+var troop_level := 1
 var training_queue := 0
 var training_time := 0.0
 var selected_building: Node3D
@@ -79,6 +80,7 @@ func _process(delta: float) -> void:
 		training_time -= delta
 		if training_time <= 0.0:
 			troops += 1
+			soldiers.append(_make_soldier(_soldier_centroid() + Vector3(0.7,0,0.5)))
 			if training_queue > 0:
 				training_queue -= 1
 				training_time = 12.0
@@ -191,6 +193,7 @@ func _build_hud() -> void:
 	bottom_row.add_child(action_box)
 	_add_button(action_box, "ساخت‌وساز", _show_build_menu)
 	_add_button(action_box, "آموزش نیرو", _train)
+	_add_button(action_box, "ارتقای نیروها", _upgrade_troops)
 	_add_button(action_box, "ارتقای ساختمان", _upgrade_selected)
 
 func _panel_style(color: Color) -> StyleBoxFlat:
@@ -516,6 +519,32 @@ func _begin_build(kind: String) -> void:
 	status_label.text = "جای خالی مناسب را روی زمین لمس کنید تا %s ساخته شود." % BUILDING_COSTS[kind].name
 	_restore_actions()
 
+func _upgrade_troops() -> void:
+	var has_academy := false
+	for building in buildings:
+		if building.get_meta("kind") == "academy":
+			has_academy = true
+			break
+	if not has_academy:
+		status_label.text = "برای ارتقای قدرت سربازان ابتدا دانشگاه فنون جنگ بسازید."
+		return
+	var cost_wood := 100 * troop_level
+	var cost_stone := 90 * troop_level
+	var cost_coins := 120 * troop_level
+	if wood < cost_wood or stone < cost_stone or coins < cost_coins:
+		status_label.text = "برای ارتقای نیروها چوب، سنگ یا سکه کافی نیست."
+		return
+	wood -= cost_wood
+	stone -= cost_stone
+	coins -= cost_coins
+	troop_level += 1
+	for unit in soldiers:
+		if is_instance_valid(unit):
+			unit.scale = Vector3.ONE * (1.0 + minf(0.18, float(troop_level - 1) * 0.025))
+	status_label.text = "قدرت و تجهیزات نیروها به سطح %d ارتقا یافت." % troop_level
+	_refresh_hud()
+	_save_game()
+
 func _train() -> void:
 	var has_barracks := false
 	for building in buildings:
@@ -710,10 +739,10 @@ func _select_building(building: Node3D) -> void:
 
 func _refresh_hud() -> void:
 	if is_instance_valid(resource_label):
-		resource_label.text = "چوب %d  | سنگ %d  | آذوقه %d  | آب %d  | سکه %d  | طلا %d  | نیرو %d" % [wood,stone,food,water,coins,rare_gold,troops]
+		resource_label.text = "چوب %d  | سنگ %d  | آذوقه %d  | آب %d  | سکه %d  | طلا %d  | نیرو %d (سطح %d)" % [wood,stone,food,water,coins,rare_gold,troops,troop_level]
 
 func _save_game() -> void:
-	var data := {"wood":wood,"stone":stone,"food":food,"water":water,"coins":coins,"rare_gold":rare_gold,"troops":troops,"buildings":[]}
+	var data := {"wood":wood,"stone":stone,"food":food,"water":water,"coins":coins,"rare_gold":rare_gold,"troops":troops,"troop_level":troop_level,"buildings":[]}
 	for b in buildings:
 		data.buildings.append({"kind":b.get_meta("kind"),"level":b.get_meta("level"),"x":b.position.x,"z":b.position.z})
 	var file := FileAccess.open(SAVE_PATH,FileAccess.WRITE)
@@ -732,6 +761,7 @@ func _load_game() -> void:
 	coins = int(data.get("coins",coins))
 	rare_gold = int(data.get("rare_gold",rare_gold))
 	troops = int(data.get("troops",troops))
+	troop_level = int(data.get("troop_level",troop_level))
 	if data.has("buildings") and data.buildings is Array:
 		for b in buildings: b.queue_free()
 		buildings.clear()
