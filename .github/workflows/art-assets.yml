@@ -1,0 +1,53 @@
+name: Validate Persia Strategy Art Assets
+
+on:
+  push:
+    branches: [godot-migration]
+    paths:
+      - "tools/generate_persian_buildings.py"
+      - ".github/workflows/art-assets.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate-and-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install asset generator dependencies
+        run: python -m pip install numpy trimesh pillow
+      - name: Generate all original Persian building models
+        run: python tools/generate_persian_buildings.py
+      - name: Validate GLB files and embedded textures
+        run: |
+          python - <<'PY'
+          import glob, os, trimesh
+          files=sorted(glob.glob("Godot/assets/models/*.glb"))
+          assert len(files) >= 28, f"Expected at least 28 GLBs, got {len(files)}"
+          for path in files:
+              scene=trimesh.load(path, force="scene")
+              assert len(scene.geometry) >= 1, f"No geometry in {path}"
+              assert os.path.getsize(path) > 4000, f"Suspiciously small GLB: {path}"
+              textured=0
+              for geom in scene.geometry.values():
+                  material=getattr(getattr(geom,"visual",None),"material",None)
+                  if material is not None and getattr(material,"baseColorTexture",None) is not None:
+                      textured+=1
+              assert textured > 0, f"No embedded base-color texture in {path}"
+              print(os.path.basename(path), "meshes=",len(scene.geometry),"textured=",textured,"bytes=",os.path.getsize(path))
+          print("Validated",len(files),"textured GLB assets")
+          PY
+      - name: Upload generated art asset pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: Persia-Strategy-Textured-GLB-Assets
+          path: Godot/assets/models/*.glb
+          if-no-files-found: error
+          retention-days: 14
