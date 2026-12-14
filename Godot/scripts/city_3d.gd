@@ -552,27 +552,58 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 	_add_architectural_finish(root, kind, level, footprint, h, tier)
 
 func _add_model_level_details(root: Node3D, kind: String, level: int) -> void:
-	# Distinct construction eras remain visible on top of the original base mesh.
-	if level >= 4 and level <= 6:
+	# GLB base meshes are intentionally level-neutral. Add a clearly visible
+	# architectural rebuild kit: each level changes silhouette, roofline,
+	# facade depth and material era instead of adding tiny decorative specks.
+	var footprint := 2.45
+	var tier := _tier_material(level)
+	var trim := STONE_LIGHT if level >= 9 else (ADOBE.lightened(0.16) if level >= 7 else WOOD_LIGHT)
+	var h := 1.0 + float(level) * 0.045
+	# Era-specific structural envelope: timber -> adobe -> masonry -> dressed stone.
+	if level <= 3:
 		for side in [-1, 1]:
-			_box(root, Vector3(float(side)*1.12, 0.95, 0.0), Vector3(0.13, 1.15, 2.45), WOOD_LIGHT, "TimberUpgradeBrace")
-	if level >= 7 and level <= 8:
+			_box(root, Vector3(float(side)*1.18, 0.95, 0.0), Vector3(0.16, 1.75, 2.7), WOOD, "L%d_TimberPost" % level)
+		_roof(root, Vector3(0, 2.05 + level*0.06, 0), 3.15 + level*0.08, 2.85, Color("#805238"))
+	elif level <= 6:
 		for side in [-1, 1]:
-			_box(root, Vector3(float(side)*1.27, 1.35, 0.0), Vector3(0.24, 1.65, 2.7), ADOBE, "AdobeUpgradeWing")
-	if level >= 9 and level <= 11:
+			_box(root, Vector3(float(side)*1.32, 1.25, 0.0), Vector3(0.28, 2.25, 3.0), WOOD_LIGHT, "L%d_HeavyTimberWing" % level)
+		_box(root, Vector3(0, 2.28 + (level-4)*0.12, 0), Vector3(3.35, 0.22, 3.15), WOOD, "L%d_TimberCornice" % level)
+		_roof(root, Vector3(0, 2.52 + (level-4)*0.12, 0), 3.55, 3.25, Color("#986744"))
+	elif level <= 8:
 		for side in [-1, 1]:
-			_cylinder(root, Vector3(float(side)*1.28, 1.45, 0.0), 0.16, 2.2, STONE_LIGHT, 10)
-	if level >= 12 and level <= 13:
-		_box(root, Vector3(0, 2.18, 1.34), Vector3(2.85, 0.13, 0.12), TURQUOISE, "TurquoiseUpgradeFrieze")
-	if level >= 14:
+			_box(root, Vector3(float(side)*1.34, 1.42, 0), Vector3(0.42, 2.65, 3.1), ADOBE, "L%d_AdobeMass" % level)
+		_box(root, Vector3(0, 2.55 + (level-7)*0.18, 0), Vector3(3.55, 0.38, 3.3), ADOBE.darkened(0.12), "L%d_AdobeParapet" % level)
+		_arch(root, Vector3(0, 1.55, 1.58), 1.45 + (level-7)*0.12, Color("#b77854"))
+	elif level <= 11:
 		for side in [-1, 1]:
-			_cylinder(root, Vector3(float(side)*1.22, 2.35, 0.0), 0.12, 2.65, GOLD, 10)
-		_box(root, Vector3(0, 2.75, 0), Vector3(2.7, 0.12, 2.7), GOLD.darkened(0.16), "RoyalUpgradeCornice")
-	if level >= 17 and kind != "citadel":
-		_dome(root, Vector3(0, 2.95, 0), 0.62, TURQUOISE)
-	if level >= 18:
+			_cylinder(root, Vector3(float(side)*1.42, 1.55, 0), 0.24, 2.9, STONE_LIGHT, 12)
+		_box(root, Vector3(0, 2.85 + (level-9)*0.12, 0), Vector3(3.65, 0.34, 3.45), STONE, "L%d_StoneParapet" % level)
 		for side in [-1, 1]:
-			_cone(root, Vector3(float(side)*1.2, 3.05, 0), 0.25, 0.7, GOLD, 10)
+			_box(root, Vector3(float(side)*1.55, 1.55, 0), Vector3(0.28, 2.8, 3.2), STONE, "L%d_StoneButtress" % level)
+	elif level <= 13:
+		_box(root, Vector3(0, 2.95 + (level-12)*0.15, 0), Vector3(3.9, 0.38, 3.7), STONE_LIGHT, "L%d_DressedStoneCrown" % level)
+		for side in [-1, 1]:
+			_box(root, Vector3(float(side)*1.55, 1.55, 0), Vector3(0.34, 3.0, 3.3), STONE_LIGHT, "L%d_SmoothFacade" % level)
+		_box(root, Vector3(0, 2.22, 1.78), Vector3(3.45, 0.16, 0.12), TURQUOISE, "L%d_GlazedFrieze" % level)
+		_arch(root, Vector3(0, 1.62, 1.82), 1.65, TURQUOISE)
+	else:
+		_box(root, Vector3(0, 3.12 + (level-14)*0.12, 0), Vector3(4.1, 0.48, 3.9), GOLD.darkened(0.18), "L%d_RoyalCrown" % level)
+		for side in [-1, 1]:
+			_cylinder(root, Vector3(float(side)*1.62, 1.85, 0), 0.19, 3.45, GOLD, 12)
+			_dome(root, Vector3(float(side)*1.62, 3.45, 0), 0.48 + (level-14)*0.035, TURQUOISE)
+		_dome(root, Vector3(0, 3.65 + (level-14)*0.14, 0), 0.88 + (level-14)*0.055, TURQUOISE)
+		for side in [-1, 1]:
+			_arch(root, Vector3(float(side)*1.62, 1.7, 1.8), 0.78, TURQUOISE)
+	# Every individual level receives a different, countable facade course and crown.
+	var course_count := level
+	for i in range(course_count):
+		var y := 0.42 + float(i)*0.075
+		var col := trim if i % 2 == 0 else tier.lightened(0.12)
+		_box(root, Vector3(0, y, 1.66), Vector3(2.75 + float(level)*0.025, 0.035, 0.08), col, "L%d_FacadeCourse_%02d" % [level, i])
+	# Level number is also encoded in the roofline: more merlons and a taller crown.
+	for i in range(level + 2):
+		var x := lerpf(-1.55, 1.55, float(i)/float(maxi(1, level+1)))
+		_box(root, Vector3(x, 2.75 + float(level)*0.055, -1.62), Vector3(0.16, 0.20 + float(level)*0.012, 0.18), trim, "L%d_Crenel_%02d" % [level, i])
 
 func _add_architectural_finish(root: Node3D, kind: String, level: int, footprint: float, h: float, tier: Color) -> void:
 	# Common architectural language: carved stone plinths, framed openings,
