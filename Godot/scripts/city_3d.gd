@@ -33,7 +33,13 @@ var troops := 8
 var training_queue := 0
 var training_time := 0.0
 var selected_building: Node3D
+var selected_soldier: Node3D
 var selected_kind := ""
+var unit_move_target := Vector3.ZERO
+var unit_is_moving := false
+var touch_start := Vector2.ZERO
+var touch_moved := false
+var selection_ring: MeshInstance3D
 var build_kind := ""
 var buildings: Array[Node3D] = []
 var soldiers: Array[Node3D] = []
@@ -77,12 +83,19 @@ func _process(delta: float) -> void:
 				training_queue -= 1
 				training_time = 12.0
 			_refresh_hud()
-	for i in range(soldiers.size()):
-		var unit := soldiers[i]
-		if is_instance_valid(unit):
-			var phase := Time.get_ticks_msec() / 1000.0 + float(i) * 1.7
-			unit.position.x = -4.0 + sin(phase * 0.35) * 1.6
-			unit.position.z = 5.2 + cos(phase * 0.35) * 1.1
+	if unit_is_moving:
+		var center := _soldier_centroid()
+		var remaining := Vector2(unit_move_target.x - center.x, unit_move_target.z - center.z)
+		if remaining.length() < 0.25:
+			unit_is_moving = false
+		else:
+			var step := remaining.normalized() * minf(3.2 * delta, remaining.length())
+			for unit in soldiers:
+				if is_instance_valid(unit):
+					unit.position.x += step.x
+					unit.position.z += step.y
+	if is_instance_valid(selection_ring) and is_instance_valid(selected_soldier):
+		selection_ring.position = selected_soldier.position + Vector3(0,0.06,0)
 
 func _build_world() -> void:
 	var env := WorldEnvironment.new()
@@ -295,6 +308,48 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 			_cylinder(root, Vector3(x,2.25,0), 0.09, 1.0, GOLD, 8)
 	if level >= 18:
 		_dome(root, Vector3(0,2.8,0), 0.55, TURQUOISE)
+	# Architectural progression changes silhouette and structure at each milestone.
+	if level >= 2:
+		for side in [-1, 1]:
+			_box(root, Vector3(side * footprint * 0.34, 0.48 + h * 0.25, -footprint * 0.46), Vector3(0.16, 0.95 * h, 0.16), tier.lightened(0.12), "TimberSupport")
+	if level >= 3:
+		_roof(root, Vector3(0, 1.92 * h, 0), footprint * 1.12, footprint * 1.08, _roof_color(level))
+	if level >= 5:
+		for side in [-1, 1]:
+			_box(root, Vector3(side * footprint * 0.46, 0.92 * h, 0), Vector3(0.18, 1.65 * h, 0.18), tier, "CornerPost")
+	if level >= 6:
+		_box(root, Vector3(0, 1.12 * h, -footprint * 0.53), Vector3(footprint * 0.72, 0.2, 0.12), WOOD_LIGHT, "CarvedWoodBeam")
+	if level >= 7:
+		for side in [-1, 1]:
+			_box(root, Vector3(side * footprint * 0.52, 0.68 * h, 0), Vector3(0.24, 1.3 * h, footprint * 0.92), ADOBE.lightened(0.08), "AdobeWing")
+	if level >= 8:
+		_roof(root, Vector3(0, 2.12 * h, 0), footprint * 1.22, footprint * 1.16, Color("#a66f4c"))
+	if level >= 9:
+		for side in [-1, 1]:
+			for z in [-0.65, 0.0, 0.65]:
+				_box(root, Vector3(side * footprint * 0.53, 0.88 * h, z), Vector3(0.13, 1.7 * h, 0.13), STONE_LIGHT, "StoneColumn")
+	if level >= 10:
+		_box(root, Vector3(0, 1.62 * h, -footprint * 0.54), Vector3(footprint * 1.08, 0.22, 0.16), STONE_LIGHT, "StoneCornice")
+	if level >= 11:
+		for side in [-1, 1]:
+			_box(root, Vector3(side * footprint * 0.55, 1.05 * h, 0), Vector3(0.22, 2.05 * h, footprint * 1.05), STONE, "StoneButtress")
+	if level >= 12:
+		_box(root, Vector3(0, 1.85 * h, 0), Vector3(footprint * 1.2, 0.18, footprint * 1.2), STONE_LIGHT, "SmoothUpperPlinth")
+	if level >= 13:
+		for side in [-1, 1]:
+			_arch(root, Vector3(side * footprint * 0.52, 1.35 * h, 0), 0.72, TURQUOISE)
+	if level >= 14:
+		for side in [-1, 1]:
+			_cylinder(root, Vector3(side * footprint * 0.56, 2.15 * h, 0), 0.16, 2.2 * h, GOLD, 10)
+	if level >= 15:
+		_dome(root, Vector3(0, 2.7 * h, 0), 0.78, TURQUOISE)
+	if level >= 16:
+		for side in [-1, 1]:
+			_cone(root, Vector3(side * footprint * 0.56, 3.1 * h, 0), 0.38, 0.9 * h, GOLD, 8)
+	if level >= 17:
+		for side in [-1, 1]:
+			for z in [-0.7, 0.7]:
+				_box(root, Vector3(side * footprint * 0.5, 1.7 * h, z), Vector3(0.3, 2.2 * h, 0.3), STONE_LIGHT, "RoyalPylon")
 
 func _tier_material(level: int) -> Color:
 	if level <= 3: return WOOD
@@ -494,9 +549,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			camera.size = maxf(17.0,camera.size-1.6)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
 			camera.size = minf(48.0,camera.size+1.6)
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			drag_active = event.pressed
-			drag_last = event.position
+		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			_issue_move_order(event.position)
+		elif event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed:
+			drag_active = false
 		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 			_pick_world(event.position)
 	elif event is InputEventMouseMotion and drag_active:
@@ -506,11 +562,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed:
 			drag_active = true
 			drag_last = event.position
-			_pick_world(event.position)
+			touch_start = event.position
+			touch_moved = false
 		else:
 			drag_active = false
+			if not touch_moved:
+				_pick_world(event.position)
 	elif event is InputEventScreenDrag:
-		_pan_camera(event.relative)
+		if event.position.distance_to(touch_start) > 14.0:
+			touch_moved = true
+			_pan_camera(event.relative)
 
 func _pan_camera(delta: Vector2) -> void:
 	var right := camera.global_basis.x
@@ -548,23 +609,84 @@ func _pick_world(screen_pos: Vector2) -> void:
 		_refresh_hud()
 		_save_game()
 		return
+	var nearest_unit: Node3D
+	var unit_distance := 0.95
+	for unit in soldiers:
+		if not is_instance_valid(unit): continue
+		var d := Vector2(unit.position.x-point.x,unit.position.z-point.z).length()
+		if d < unit_distance:
+			unit_distance = d
+			nearest_unit = unit
+	if nearest_unit:
+		_select_soldier(nearest_unit)
+		return
 	var nearest: Node3D
-	var best := 2.2
+	var best := 2.4
 	for b in buildings:
 		var distance := Vector2(b.position.x-point.x,b.position.z-point.z).length()
 		if distance < best:
 			best = distance
 			nearest = b
 	if nearest:
+		selected_soldier = null
 		_select_building(nearest)
 	else:
+		if is_instance_valid(selected_soldier):
+			unit_move_target = Vector3(point.x,0,point.z)
+			unit_is_moving = true
+			status_label.text = "فرمان حرکت صادر شد."
+			return
 		selected_building = null
 		selected_kind = ""
 		selection_label.text = "شهر پارس"
 		status_label.text = "زمین شهر؛ برای حرکت دوربین بکشید."
 
+func _select_soldier(unit: Node3D) -> void:
+	selected_soldier = unit
+	selected_building = null
+	selected_kind = ""
+	if not is_instance_valid(selection_ring):
+		selection_ring = MeshInstance3D.new()
+		var ring := CylinderMesh.new()
+		ring.top_radius = 0.48
+		ring.bottom_radius = 0.48
+		ring.height = 0.035
+		ring.radial_segments = 24
+		selection_ring.mesh = ring
+		selection_ring.material_override = _material(Color("#e4c34d"))
+		add_child(selection_ring)
+	selection_ring.visible = true
+	selection_ring.position = unit.position + Vector3(0,0.06,0)
+	selection_label.text = "سرباز پارسی"
+	status_label.text = "نیرو انتخاب شد؛ نقطه مقصد را لمس کنید."
+
+func _issue_move_order(screen_pos: Vector2) -> void:
+	if not is_instance_valid(selected_soldier):
+		status_label.text = "ابتدا یک سرباز را انتخاب کنید."
+		return
+	var from := camera.project_ray_origin(screen_pos)
+	var direction := camera.project_ray_normal(screen_pos)
+	var hit = Plane(Vector3.UP,0.0).intersects_ray(from,direction)
+	if hit == null: return
+	var point: Vector3 = hit
+	unit_move_target = Vector3(point.x,0,point.z)
+	unit_is_moving = true
+	status_label.text = "فرمان حرکت صادر شد."
+
+func _soldier_centroid() -> Vector3:
+	var center := Vector3.ZERO
+	var count := 0
+	for unit in soldiers:
+		if is_instance_valid(unit):
+			center += unit.position
+			count += 1
+	if count > 0: center /= float(count)
+	return center
+
 func _select_building(building: Node3D) -> void:
 	selected_building = building
+	selected_soldier = null
+	if is_instance_valid(selection_ring): selection_ring.visible = false
 	selected_kind = str(building.get_meta("kind"))
 	var level := int(building.get_meta("level",1))
 	var name := str(BUILDING_COSTS.get(selected_kind,{"name":"ارگ"}).get("name","ارگ"))
