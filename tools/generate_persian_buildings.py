@@ -23,6 +23,12 @@ def cyl(n,p,r,h,c,k=16):
  m=trimesh.creation.cylinder(radius=r,height=h,sections=k)
  m.apply_transform(trimesh.transformations.rotation_matrix(-math.pi/2,[1,0,0]))
  m.apply_translation(p);add(m,n,c)
+def cyl_z(n,p,r,h,c,k=16):
+ m=trimesh.creation.cylinder(radius=r,height=h,sections=k);m.apply_translation(p);add(m,n,c)
+def cyl_x(n,p,r,h,c,k=16):
+ m=trimesh.creation.cylinder(radius=r,height=h,sections=k)
+ m.apply_transform(trimesh.transformations.rotation_matrix(math.pi/2,[0,1,0]))
+ m.apply_translation(p);add(m,n,c)
 def cone(n,p,r,h,c,k=12):
  m=trimesh.creation.cone(radius=r,height=h,sections=k)
  m.apply_transform(trimesh.transformations.rotation_matrix(-math.pi/2,[1,0,0]))
@@ -238,8 +244,8 @@ def build(kind):
   for z in (-1.2,-.6,0,.6,1.2):box("roof_tile",(0,2.32,z),(4.08,.1,.13),"red")
   for row in range(3):
    for j in range(4):
-    x=-1.1+j*.72;y=.48+row*.32;cyl("log",(x,y,-1.72),.18,.88,"wood2",12);cyl("log_end",(x,y,-1.26),.145,.035,"cream",12)
-  box("saw_table",(1.2,.78,1.75),(1.35,.18,.72),"wood2");cyl("saw_blade",(1.2,1.15,1.7),.48,.08,"silver",24);cyl("saw_hub",(1.2,1.15,1.76),.12,.1,"gold")
+    x=-1.1+j*.72;y=.48+row*.32;cyl_z("log",(x,y,-1.72),.18,.88,"wood2",12);cyl_z("log_end",(x,y,-1.26),.145,.035,"cream",12)
+  box("saw_table",(1.2,.78,1.75),(1.35,.18,.72),"wood2");cyl_z("saw_blade",(1.2,1.15,1.7),.48,.08,"silver",24);cyl_z("saw_hub",(1.2,1.15,1.76),.12,.1,"gold")
  elif kind=="farm":
   box("house",(0,.95,.2),(2.7,1.45,2.3),"sand");box("house_plinth",(0,.42,.2),(2.95,.18,2.55),"stone");arch("porch",0,.35,1.42,1.3,1.65,.18,"cream")
   box("door",(0,.85,1.37),(.68,1,.07),"dark");roof("adobe_roof",0,1.75,.2,3.25,2.85,.95,"red");box("roof_ridge",(0,2.55,.2),(.28,.13,2.4),"turq")
@@ -257,7 +263,7 @@ def build(kind):
   box("timber_lintel",(0,1.68,1.08),(1.65,.18,.2),"wood2")
   for x,z in [(-1.55,1.4),(-1.1,1.75),(1.35,1.45),(1.7,1.7)]:ball("ore_vein",(x,.55,z),(.42,.32,.38),metal)
   box("ore_cart",(0,.55,2),(1.2,.18,.85),"wood")
-  for x in (-.48,.48):cyl("cart_wheel",(x,.35,2),.25,.14,"dark",12)
+  for x in (-.48,.48):cyl_x("cart_wheel",(x,.35,2),.25,.14,"dark",12)
  elif kind=="barracks":
   box("hall",(0,1.05,0),(3.8,1.55,2.75),"stone");box("stone_course",(0,.52,0),(4,.22,2.95),"light")
   for x in (-1.35,0,1.35):cyl("porch_column",(x,1.15,1.48),.16,1.55,"cream",12);cyl("column_cap",(x,1.93,1.48),.25,.14,"gold",12)
@@ -271,9 +277,9 @@ def build(kind):
   roof_tile_rows("mill_roof_tiles",0,2.42,0,3.9,2.9,6,9,"roof")
   for x in (-1.55,1.55):
    beam("mill_diagonal_brace",(x,.55,1.42),(x,1.9,1.42),.075,"wood2",8)
-  cyl("mill_wheel_outer",(2.05,1.12,-.18),.78,.13,"wood2",24)
-  cyl("mill_wheel_inner",(2.05,1.12,-.18),.58,.15,"wood",24)
-  cyl("mill_wheel_hub",(2.05,1.12,-.18),.19,.2,"gold",16)
+  cyl_z("mill_wheel_outer",(2.05,1.12,-.18),.78,.13,"wood2",24)
+  cyl_z("mill_wheel_inner",(2.05,1.12,-.18),.58,.15,"wood",24)
+  cyl_z("mill_wheel_hub",(2.05,1.12,-.18),.19,.2,"gold",16)
   for i in range(12):
    a=math.tau*i/12
    beam("mill_wheel_spoke_"+str(i),(2.05+math.cos(a)*.18,1.12+math.sin(a)*.18,-.28),(2.05+math.cos(a)*.68,1.12+math.sin(a)*.68,-.28),.045,"cream",6)
