@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Original stylized Persian low-poly building asset generator for Godot (GLB)."""
-import os, math
+import os, math, random
 import numpy as np
 import trimesh
+from PIL import Image, ImageDraw, ImageFilter
 from trimesh.visual.material import PBRMaterial
 
 OUT=os.path.join(os.path.dirname(__file__),"..","Godot","assets","models")
@@ -12,9 +13,68 @@ C={
 "dark":(43,40,36,255),"turq":(29,100,103,255),"turq2":(49,128,126,255),"gold":(169,128,56,255),
 "wood":(90,58,39,255),"wood2":(135,91,54,255),"roof":(111,57,43,255),"red":(132,58,46,255),
 "water":(42,128,154,255),"crop":(174,158,76,255),"green":(119,143,62,255),"iron":(79,87,89,255),"silver":(177,190,197,255)}
+
+# Hand-authored procedural PBR texture sheets. These are baked into each GLB,
+# rather than relying on flat vertex colors.
+TEX={}
+def _make_texture(kind, seed):
+ rng=random.Random(seed); size=512
+ im=Image.new("RGB",(size,size),(130,120,105)); d=ImageDraw.Draw(im)
+ if kind=="stone":
+  for y in range(-8,size,48):
+   offset=0 if (y//48)%2==0 else 34
+   for x in range(-offset,size,86):
+    c=rng.randint(104,164); fill=(c,int(c*.98),int(c*.91))
+    d.rounded_rectangle((x+3,y+3,x+82,y+44),radius=3,fill=fill,outline=(75,72,65),width=3)
+    d.line((x+10,y+10,x+70,y+10),fill=(min(220,c+28),)*3,width=2)
+ elif kind=="adobe":
+  for y in range(0,size,38):
+   off=0 if (y//38)%2==0 else 42
+   for x in range(-off,size,84):
+    c=rng.randint(145,190); d.rectangle((x+2,y+2,x+80,y+35),fill=(c,int(c*.68),int(c*.48)),outline=(110,72,52),width=2)
+ elif kind=="roof":
+  for y in range(-20,size,42):
+   for x in range(-30,size,42):
+    c=rng.randint(86,150); d.rounded_rectangle((x+2,y+2,x+38,y+40),radius=9,fill=(c,int(c*.52),int(c*.39)),outline=(65,42,36),width=3)
+    d.arc((x+5,y+4,x+35,y+35),180,350,fill=(min(220,c+40),int(c*.68),int(c*.48)),width=3)
+ elif kind=="wood":
+  for y in range(0,size,32):
+   c=rng.randint(75,150); d.rectangle((0,y,size,y+29),fill=(c,int(c*.67),int(c*.43)),outline=(53,37,27),width=2)
+   for _ in range(12):
+    yy=y+rng.randint(3,26); d.line((rng.randint(0,400),yy,rng.randint(80,512),yy),fill=(min(210,c+25),int(c*.7),int(c*.45)),width=1)
+ elif kind=="turq":
+  for y in range(0,size,64):
+   for x in range(0,size,64):
+    c=rng.randint(65,145); d.rectangle((x+3,y+3,x+61,y+61),fill=(30,c,int(c*.98)),outline=(205,177,116),width=4)
+    d.polygon([(x+32,y+10),(x+54,y+32),(x+32,y+54),(x+10,y+32)],outline=(220,198,147),width=3)
+ elif kind=="sand":
+  for _ in range(15000):
+   x=rng.randrange(size);y=rng.randrange(size);c=rng.randint(130,205)
+   d.point((x,y),fill=(c,int(c*.82),int(c*.63)))
+ elif kind=="iron":
+  for _ in range(9000):
+   x=rng.randrange(size);y=rng.randrange(size);c=rng.randint(55,145)
+   d.ellipse((x,y,x+2,y+2),fill=(c,c+min(20,255-c),c+min(28,255-c)))
+ im=im.filter(ImageFilter.GaussianBlur(.25))
+ return im
+for _i,_k in enumerate(("stone","adobe","roof","wood","turq","sand","iron")):
+ TEX[_k]=_make_texture(_k,130+_i*19)
+MAT_KIND={"stone":"stone","light":"stone","cream":"sand","sand":"sand","dark":"stone",
+ "turq":"turq","turq2":"turq","gold":"iron","wood":"wood","wood2":"wood",
+ "roof":"roof","red":"roof","water":"turq","crop":"sand","green":"sand",
+ "iron":"iron","silver":"iron"}
+
 scene=None
 def add(m,n,c):
- m.visual=trimesh.visual.TextureVisuals(material=PBRMaterial(name=c,baseColorFactor=C[c],metallicFactor=.12 if c in ("gold","iron","silver") else .02,roughnessFactor=.42 if c in ("gold","silver") else .74))
+ # Per-mesh planar UVs let each exported GLB carry a real repeating material.
+ ext=np.maximum(np.asarray(m.bounds[1]-m.bounds[0],dtype=float),1e-4)
+ axes=np.argsort(ext)[-2:]
+ uv=(np.asarray(m.vertices[:,axes])-np.asarray(m.bounds[0])[axes])/ext[axes]
+ mk=MAT_KIND.get(c,"stone")
+ material=PBRMaterial(name=c,baseColorFactor=C[c],baseColorTexture=TEX[mk],
+  metallicFactor=.18 if c in ("gold","iron","silver") else .02,
+  roughnessFactor=.38 if c in ("gold","silver") else .78)
+ m.visual=trimesh.visual.TextureVisuals(uv=uv,material=material)
  scene.add_geometry(m,node_name=n,geom_name=n)
 def box(n,p,s,c):
  m=trimesh.creation.box(extents=s);m.apply_translation(p);add(m,n,c)
