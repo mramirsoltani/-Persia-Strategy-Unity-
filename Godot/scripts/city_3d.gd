@@ -152,17 +152,17 @@ func _build_world() -> void:
 	environment.background_color = Color("#40515a")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("#b8c0c2")
-	environment.ambient_light_energy = 0.48
+	environment.ambient_light_energy = 0.38
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_exposure = 0.62
+	environment.tonemap_exposure = 0.78
 	env.environment = environment
 	add_child(env)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-42.0, -34.0, 0.0)
 	sun.light_color = Color("#fff1dc")
-	sun.light_energy = 0.72
+	sun.light_energy = 0.92
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 65.0
 	sun.shadow_bias = 0.035
@@ -193,10 +193,10 @@ func _build_camera() -> void:
 	camera_pivot.position = Vector3.ZERO
 	add_child(camera_pivot)
 	camera = Camera3D.new()
-	camera.position = Vector3(0,30,30)
+	camera.position = Vector3(0,31,34)
 	camera.look_at(Vector3(-3.0,0.0,3.0), Vector3.UP)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 42.0
+	camera.size = 36.5
 	camera.current = true
 	camera_pivot.add_child(camera)
 
