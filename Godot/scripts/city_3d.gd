@@ -337,7 +337,7 @@ func _create_building(kind: String, pos: Vector3, level: int) -> Node3D:
 	return root
 
 func _building_model(root: Node3D, kind: String, level: int) -> void:
-	# Prefer original, optimized GLB art assets generated for this project.
+	# Prefer original, optimized GLB art assets generated for this project.\n\t# Assets are generated before Godot import by the Android workflow.
 	var model_path := "res://assets/models/" + kind + ".glb"
 	if ResourceLoader.exists(model_path):
 		var packed_model := load(model_path) as PackedScene
