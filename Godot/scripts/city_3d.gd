@@ -57,6 +57,8 @@ var wall_level := 1
 var march_capacity := 100
 var training_capacity := 5
 var city_defense_bonus := 0
+var world_map_overlay: Node
+var active_battle: Node3D
 var training_queue := 0
 var training_time := 0.0
 var selected_building: Node3D
@@ -588,8 +590,8 @@ func _open_world_map() -> void:
 		var overlay_script = load("res://scripts/world_map_overlay.gd")
 		world_map_overlay = overlay_script.new()
 		add_child(world_map_overlay)
-		world_map_overlay.action_requested.connect(_on_world_map_action)
-	world_map_overlay.show_map()
+		world_map_overlay.connect("action_requested", Callable(self, "_on_world_map_action"))
+	world_map_overlay.call("show_map")
 
 func _on_world_map_action(target_type: String, target_id: String, action: String) -> void:
 	match action:
@@ -614,11 +616,11 @@ func _start_external_battle(target_type: String, target_id: String, rally: bool)
 		return
 	active_battle = packed.instantiate()
 	get_tree().root.add_child(active_battle)
-	active_battle.configure_battle(target_id, target_type, troops, rally)
-	active_battle.return_to_city.connect(_return_from_external_battle)
+	active_battle.call("configure_battle", target_id, target_type, troops, rally)
+	active_battle.connect("return_to_city", Callable(self, "_return_from_external_battle"))
 	visible = false
 	if world_map_overlay:
-		world_map_overlay.visible = false
+		world_map_overlay.set("visible", false)
 
 func _return_from_external_battle() -> void:
 	if is_instance_valid(active_battle):
