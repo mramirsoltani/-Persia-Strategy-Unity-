@@ -44,6 +44,9 @@ const DARK := Color("#34342e")
 
 var wood := 620
 var stone := 420
+var iron := 0
+var silver := 0
+var gold_mine_progress := 0.0
 var food := 500
 var water := 300
 var coins := 450
@@ -98,6 +101,12 @@ func _process(delta: float) -> void:
 				"farm": food += int(building.get_meta("level", 1)) * 3
 				"well": water += int(building.get_meta("level", 1)) * 2
 				"mine": stone += int(building.get_meta("level", 1)) * 2
+				"iron_mine": iron += int(building.get_meta("level", 1)) * 2
+				"silver_mine": silver += int(building.get_meta("level", 1)) * 2
+				"gold_mine": gold_mine_progress += float(building.get_meta("level", 1))
+		if gold_mine_progress >= 12.0:
+			rare_gold += 1
+			gold_mine_progress -= 12.0
 		_save_game()
 		_refresh_hud()
 	if training_time > 0.0:
@@ -661,6 +670,10 @@ func _train() -> void:
 	if water < 20:
 		status_label.text = "آب حیات کافی نیست."
 		return
+	var queued_total := training_queue + (1 if training_time > 0.0 else 0)
+	if queued_total >= training_capacity:
+		status_label.text = "ظرفیت چادر نظامی تکمیل است؛ آن را ارتقا دهید."
+		return
 	water -= 20
 	if training_time <= 0.0: training_time = 12.0
 	else: training_queue += 1
@@ -860,10 +873,10 @@ func _select_building(building: Node3D) -> void:
 
 func _refresh_hud() -> void:
 	if is_instance_valid(resource_label):
-		resource_label.text = "چوب %d  | سنگ %d  | آذوقه %d  | آب %d  | سکه %d  | طلا %d  | نیرو %d (سطح %d)" % [wood,stone,food,water,coins,rare_gold,troops,troop_level]
+		resource_label.text = "چوب %d | سنگ %d | آهن %d | نقره %d | غذا %d | آب %d | سکه %d | طلا %d | نیرو %d (سطح %d)" % [wood,stone,iron,silver,food,water,coins,rare_gold,troops,troop_level]
 
 func _save_game() -> void:
-	var data := {"wood":wood,"stone":stone,"food":food,"water":water,"coins":coins,"rare_gold":rare_gold,"troops":troops,"troop_level":troop_level,"buildings":[]}
+	var data := {"wood":wood,"stone":stone,"iron":iron,"silver":silver,"gold_mine_progress":gold_mine_progress,"food":food,"water":water,"coins":coins,"rare_gold":rare_gold,"troops":troops,"troop_level":troop_level,"buildings":[]}
 	for b in buildings:
 		data.buildings.append({"kind":b.get_meta("kind"),"level":b.get_meta("level"),"x":b.position.x,"z":b.position.z})
 	var file := FileAccess.open(SAVE_PATH,FileAccess.WRITE)
@@ -877,6 +890,9 @@ func _load_game() -> void:
 	if typeof(data) != TYPE_DICTIONARY: return
 	wood = int(data.get("wood",wood))
 	stone = int(data.get("stone",stone))
+	iron = int(data.get("iron",iron))
+	silver = int(data.get("silver",silver))
+	gold_mine_progress = float(data.get("gold_mine_progress",gold_mine_progress))
 	food = int(data.get("food",food))
 	water = int(data.get("water",water))
 	coins = int(data.get("coins",coins))
