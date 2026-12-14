@@ -149,20 +149,20 @@ func _build_world() -> void:
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("#252d31")
+	environment.background_color = Color("#40515a")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#e5d7bd")
-	environment.ambient_light_energy = 0.82
+	environment.ambient_light_color = Color("#c9c1ad")
+	environment.ambient_light_energy = 0.58
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_exposure = 1.08
+	environment.tonemap_exposure = 0.78
 	env.environment = environment
 	add_child(env)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-	sun.light_color = Color("#ffe4bd")
-	sun.light_energy = 1.55
+	sun.rotation_degrees = Vector3(-42.0, -34.0, 0.0)
+	sun.light_color = Color("#f6dfbd")
+	sun.light_energy = 0.92
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 65.0
 	sun.shadow_bias = 0.035
@@ -170,12 +170,12 @@ func _build_world() -> void:
 	add_child(sun)
 
 	# Large walkable ground extends beyond the initial camera frame.
-	_box(self, Vector3(-3,-0.55,3), Vector3(110.0,1.0,110.0), Color("#766b59"), "Terrain")
+	_box(self, Vector3(-3,-0.55,3), Vector3(110.0,1.0,110.0), Color("#66704f"), "Terrain")
 	# Offset royal quarter leaves a dedicated production belt outside-left and in front.
-	_box(self, Vector3(5,-0.015,-5), Vector3(30.0,0.12,30.0), Color("#b6a486"), "CitadelCourtyard")
-	_box(self, Vector3(5,0.055,-5), Vector3(25.0,0.08,25.0), Color("#c8b99a"), "InnerPaving")
-	_box(self, Vector3(-21,0.02,0), Vector3(16.0,0.14,31.0), Color("#9b835f"), "WesternProductionDistrict")
-	_box(self, Vector3(4,0.02,20), Vector3(37.0,0.14,15.0), Color("#a18a62"), "FrontWorkshopDistrict")
+	_box(self, Vector3(5,-0.015,-5), Vector3(30.0,0.12,30.0), Color("#a99a7c"), "CitadelCourtyard")
+	_box(self, Vector3(5,0.055,-5), Vector3(25.0,0.08,25.0), Color("#b9ad92"), "InnerPaving")
+	_box(self, Vector3(-21,0.02,0), Vector3(16.0,0.14,31.0), Color("#8e7b5b"), "WesternProductionDistrict")
+	_box(self, Vector3(4,0.02,20), Vector3(37.0,0.14,15.0), Color("#927e5d"), "FrontWorkshopDistrict")
 	_box(self, Vector3(-21,0.12,0), Vector3(0.32,0.16,30.0), Color("#c4ad83"), "WesternDistrictBorder")
 	_box(self, Vector3(4,0.12,27.5), Vector3(37.0,0.16,0.32), Color("#c4ad83"), "FrontDistrictBorder")
 	_make_road(Vector3(5,0.18,10), Vector3(5,0.18,31), 3.2)
@@ -190,13 +190,13 @@ func _build_world() -> void:
 
 func _build_camera() -> void:
 	camera_pivot = Node3D.new()
-	camera_pivot.position = Vector3(-3,0,5)
+	camera_pivot.position = Vector3(-4,0,4)
 	add_child(camera_pivot)
 	camera = Camera3D.new()
-	camera.position = Vector3(0,34,38)
-	camera.rotation_degrees = Vector3(-42,0,0)
+	camera.position = Vector3(0,31,36)
+	camera.rotation_degrees = Vector3(-48,0,0)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 48.0
+	camera.size = 38.0
 	camera.current = true
 	camera_pivot.add_child(camera)
 
