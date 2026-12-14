@@ -145,42 +145,43 @@ func _process(delta: float) -> void:
 		selection_ring.position = selected_soldier.position + Vector3(0,0.06,0)
 
 func _build_world() -> void:
+	# A clean Persian fortified courtyard: no trees, bushes or random clutter.
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("#9eaa9a")
+	environment.background_color = Color("#252d31")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#d9dfcf")
-	environment.ambient_light_energy = 0.72
+	environment.ambient_light_color = Color("#e5d7bd")
+	environment.ambient_light_energy = 0.82
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure = 1.08
 	env.environment = environment
 	add_child(env)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-	sun.light_energy = 1.35
+	sun.light_color = Color("#ffe4bd")
+	sun.light_energy = 1.55
 	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 65.0
+	sun.shadow_bias = 0.035
+	sun.shadow_normal_bias = 1.4
 	add_child(sun)
 
-	_box(self, Vector3(0,-0.45,0), Vector3(FIELD_SIZE,0.8,FIELD_SIZE), Color("#596b43"), "Terrain")
-	_box(self, Vector3(0,-0.02,0), Vector3(31.5,0.08,31.5), Color("#9b9a68"), "InnerGround")
-	for ix in range(-7,8):
-		for iz in range(-7,8):
-			if (ix + iz) % 3 == 0:
-				_box(self, Vector3(float(ix)*2.0,0.025,float(iz)*2.0), Vector3(1.92,0.035,1.92), Color("#a3a06d") if (ix*3+iz)%2==0 else Color("#929866"), "GroundPatch")
-	_make_road(Vector3(0,0.08,0), Vector3(0.0,0.08,15.0), 2.0)
-	_make_road(Vector3(-14,0.08,1.0), Vector3(14,0.08,1.0), 1.6)
-	for side in [-1,1]:
-		for z in range(-12,13,4):
-			_make_rock(Vector3(float(side)*12.4,0.0,float(z)))
-	for x in range(-14,15,2):
-		for z in range(-14,15,2):
-			if abs(x) < 2 and abs(z) < 2: continue
-			if (x * 7 + z * 3) % 11 == 0:
-				_make_tree(Vector3(float(x),0,float(z)))
-	for i in range(8):
-		var rock_pos := Vector3(-13.0 + float(i)*3.6,0.0,12.7 + sin(float(i))*1.1)
-		_make_rock(rock_pos)
+	# Large walkable ground extends beyond the initial camera frame.
+	_box(self, Vector3(0,-0.55,0), Vector3(100.0,1.0,100.0), Color("#766b59"), "Terrain")
+	_box(self, Vector3(0,-0.015,0), Vector3(42.0,0.12,42.0), Color("#b6a486"), "CourtyardBase")
+	_box(self, Vector3(0,0.055,0), Vector3(35.0,0.08,35.0), Color("#c8b99a"), "InnerPaving")
+	for offset in [-17.2,17.2]:
+		_box(self, Vector3(offset,0.12,0), Vector3(0.34,0.16,35.0), Color("#8f7657"), "PavingBorder")
+		_box(self, Vector3(0,0.12,offset), Vector3(35.0,0.16,0.34), Color("#8f7657"), "PavingBorder")
+	_make_road(Vector3(0,0.18,0), Vector3(0.0,0.18,16.0), 2.8)
+	_make_road(Vector3(-16,0.18,1.0), Vector3(16,0.18,1.0), 2.4)
+	for z in [-12.0,-8.0,8.0,12.0]:
+		for x in [-12.0,-8.0,8.0,12.0]:
+			_box(self, Vector3(x,0.13,z), Vector3(1.05,0.035,1.05), Color("#a48b68"), "StoneInlay")
+			_box(self, Vector3(x,0.155,z), Vector3(0.55,0.025,0.55), Color("#477f7b"), "TurquoiseInlay")
 	_make_wall_ring()
 
 func _build_camera() -> void:
@@ -188,10 +189,10 @@ func _build_camera() -> void:
 	camera_pivot.position = Vector3(0,0,0)
 	add_child(camera_pivot)
 	camera = Camera3D.new()
-	camera.position = Vector3(0,24,27)
-	camera.rotation_degrees = Vector3(-40,0,0)
+	camera.position = Vector3(0,27,30)
+	camera.rotation_degrees = Vector3(-42,0,0)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 33.0
+	camera.size = 36.0
 	camera.current = true
 	camera_pivot.add_child(camera)
 
@@ -289,17 +290,13 @@ func _setup_build_slots() -> void:
 				continue
 			build_slot_positions.append(pos)
 			var marker := MeshInstance3D.new()
-			var ring := CylinderMesh.new()
-			ring.top_radius = 0.78
-			ring.bottom_radius = 0.78
-			ring.height = 0.045
-			ring.radial_segments = 24
-			marker.mesh = ring
-			marker.position = pos + Vector3(0, 0.07, 0)
+			var pad := BoxMesh.new()
+			pad.size = Vector3(3.15, 0.055, 3.15)
+			marker.mesh = pad
+			marker.position = pos + Vector3(0, 0.075, 0)
 			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color("#d9bd75", 0.58)
-			mat.roughness = 0.7
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.albedo_color = Color("#d5c4a0")
+			mat.roughness = 0.9
 			marker.material_override = mat
 			marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(marker)
@@ -582,8 +579,9 @@ func _cone(parent: Node3D, pos: Vector3, radius: float, height: float, color: Co
 func _material(color: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.roughness = 0.76
-	mat.metallic = 0.025
+	mat.roughness = 0.68
+	mat.metallic = 0.035
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	return mat
 
 func _roof(parent: Node3D, pos: Vector3, width: float, depth: float, color: Color) -> void:
