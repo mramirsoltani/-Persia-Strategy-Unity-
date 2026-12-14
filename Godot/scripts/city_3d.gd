@@ -243,10 +243,12 @@ func _build_hud() -> void:
 	context_title = Label.new()
 	context_title.text = "شهر پارس"
 	context_title.add_theme_font_size_override("font_size", 20)
+	selection_label = context_title
 	info.add_child(context_title)
 	context_hint = Label.new()
 	context_hint.text = "برای حرکت در شهر، زمین را بکشید. جای خالی را لمس کنید تا ساخت‌وساز انجام دهید."
 	context_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status_label = context_hint
 	info.add_child(context_hint)
 	var action_scroll := ScrollContainer.new()
 	action_scroll.custom_minimum_size = Vector2(330, 0)
