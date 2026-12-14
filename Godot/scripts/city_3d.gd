@@ -88,7 +88,7 @@ var context_hint: Label
 var selected_plot := Vector3.ZERO
 var has_selected_plot := false
 var build_slot_positions: Array[Vector3] = []
-var slot_markers: Array[MeshInstance3D] = []
+var slot_markers: Array[Node3D] = []
 
 func _ready() -> void:
 	_build_world()
@@ -151,18 +151,18 @@ func _build_world() -> void:
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color("#40515a")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#c9c1ad")
-	environment.ambient_light_energy = 0.58
+	environment.ambient_light_color = Color("#b8c0c2")
+	environment.ambient_light_energy = 0.48
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_exposure = 0.78
+	environment.tonemap_exposure = 0.62
 	env.environment = environment
 	add_child(env)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-42.0, -34.0, 0.0)
-	sun.light_color = Color("#f6dfbd")
-	sun.light_energy = 0.92
+	sun.light_color = Color("#fff1dc")
+	sun.light_energy = 0.72
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 65.0
 	sun.shadow_bias = 0.035
@@ -170,12 +170,12 @@ func _build_world() -> void:
 	add_child(sun)
 
 	# Large walkable ground extends beyond the initial camera frame.
-	_box(self, Vector3(-3,-0.55,3), Vector3(110.0,1.0,110.0), Color("#66704f"), "Terrain")
+	_box(self, Vector3(-3,-0.55,3), Vector3(110.0,1.0,110.0), Color("#59644f"), "Terrain")
 	# Offset royal quarter leaves a dedicated production belt outside-left and in front.
-	_box(self, Vector3(5,-0.015,-5), Vector3(30.0,0.12,30.0), Color("#a99a7c"), "CitadelCourtyard")
-	_box(self, Vector3(5,0.055,-5), Vector3(25.0,0.08,25.0), Color("#b9ad92"), "InnerPaving")
-	_box(self, Vector3(-21,0.02,0), Vector3(16.0,0.14,31.0), Color("#8e7b5b"), "WesternProductionDistrict")
-	_box(self, Vector3(4,0.02,20), Vector3(37.0,0.14,15.0), Color("#927e5d"), "FrontWorkshopDistrict")
+	_box(self, Vector3(5,-0.015,-5), Vector3(30.0,0.12,30.0), Color("#827d70"), "CitadelCourtyard")
+	_box(self, Vector3(5,0.055,-5), Vector3(25.0,0.08,25.0), Color("#a39b89"), "InnerPaving")
+	_box(self, Vector3(-21,0.02,0), Vector3(16.0,0.14,31.0), Color("#75664f"), "WesternProductionDistrict")
+	_box(self, Vector3(4,0.02,20), Vector3(37.0,0.14,15.0), Color("#786a55"), "FrontWorkshopDistrict")
 	_box(self, Vector3(-21,0.12,0), Vector3(0.32,0.16,30.0), Color("#c4ad83"), "WesternDistrictBorder")
 	_box(self, Vector3(4,0.12,27.5), Vector3(37.0,0.16,0.32), Color("#c4ad83"), "FrontDistrictBorder")
 	_make_road(Vector3(5,0.18,10), Vector3(5,0.18,31), 3.2)
@@ -190,13 +190,13 @@ func _build_world() -> void:
 
 func _build_camera() -> void:
 	camera_pivot = Node3D.new()
-	camera_pivot.position = Vector3(-4,0,4)
+	camera_pivot.position = Vector3.ZERO
 	add_child(camera_pivot)
 	camera = Camera3D.new()
-	camera.position = Vector3(0,31,36)
-	camera.rotation_degrees = Vector3(-48,0,0)
+	camera.position = Vector3(0,30,30)
+	camera.look_at(Vector3(-3.0,0.0,3.0), Vector3.UP)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 38.0
+	camera.size = 42.0
 	camera.current = true
 	camera_pivot.add_child(camera)
 
@@ -300,17 +300,18 @@ func _setup_build_slots() -> void:
 	]
 	for pos in inner_slots + resource_slots + workshop_slots:
 		build_slot_positions.append(pos)
-		var marker := MeshInstance3D.new()
-		var pad := BoxMesh.new()
-		pad.size = Vector3(3.7, 0.07, 3.7)
-		marker.mesh = pad
-		marker.position = pos + Vector3(0, 0.09, 0)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color("#d5c4a0") if pos.x > -12.0 and pos.z < 12.0 else Color("#b9a078")
-		mat.roughness = 0.92
-		marker.material_override = mat
-		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Subtle four-corner stone markers replace the large flat square pads.
+		var marker := Node3D.new()
+		marker.position = pos + Vector3(0, 0.10, 0)
+		marker.name = "BuildPlotCorners"
 		add_child(marker)
+		var trim := Color("#817765") if pos.x > -12.0 and pos.z < 12.0 else Color("#77664f")
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				var corner := _box(marker, Vector3(sx*1.62,0.0,sz*1.62), Vector3(0.42,0.12,0.42), trim, "PlotCorner")
+				corner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var front_inlay := _box(marker, Vector3(0.0,-0.025,1.62), Vector3(2.55,0.035,0.055), trim.darkened(0.12), "PlotFrontInlay")
+		front_inlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		slot_markers.append(marker)
 	_refresh_build_slots()
 
@@ -355,7 +356,7 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 		if packed_model != null:
 			var model_instance := packed_model.instantiate() as Node3D
 			if model_instance != null:
-				model_instance.scale = Vector3.ONE * (0.78 if kind == "citadel" else 0.62)
+				model_instance.scale = Vector3.ONE * (1.52 if kind == "citadel" else 0.82)
 				root.add_child(model_instance)
 				_add_model_level_details(root, kind, level)
 				return
@@ -705,19 +706,38 @@ func _make_wall_ring() -> void:
 	var cx := 5.0
 	var cz := -5.0
 	var half := 14.4
+	# Thick defensive curtain walls with a visible stone plinth and parapet.
 	for side in [-1,1]:
-		_box(self, Vector3(cx + float(side)*half,0.85,cz), Vector3(0.7,1.7,29), STONE, "OuterWall")
-		_box(self, Vector3(cx + float(side)*half,1.75,cz), Vector3(1.0,0.22,29), STONE_LIGHT, "WallWalk")
-	_box(self, Vector3(cx,0.85,cz-half), Vector3(29,1.7,0.7), STONE, "OuterWall")
-	_box(self, Vector3(cx,1.75,cz-half), Vector3(29,0.22,1.0), STONE_LIGHT, "WallWalk")
-	_box(self, Vector3(cx-8.2,0.85,cz+half), Vector3(12.6,1.7,0.7), STONE, "OuterWall")
-	_box(self, Vector3(cx+8.2,0.85,cz+half), Vector3(12.6,1.7,0.7), STONE, "OuterWall")
-	_box(self, Vector3(cx,1.05,cz+half), Vector3(4.0,2.1,1.0), ADOBE, "PersianGatehouse")
-	_arch(self, Vector3(cx,1.0,cz+half+0.25), 3.5, TURQUOISE)
+		var x := cx + float(side)*half
+		_box(self, Vector3(x,0.95,cz), Vector3(1.15,1.9,29), STONE, "OuterWall")
+		_box(self, Vector3(x,1.98,cz), Vector3(1.42,0.22,29), STONE_LIGHT, "WallWalk")
+		_box(self, Vector3(x,0.18,cz), Vector3(1.38,0.22,29), STONE.darkened(0.16), "WallPlinth")
+		for i in range(11):
+			var z := cz - 12.0 + float(i)*2.4
+			_box(self, Vector3(x,2.18,z), Vector3(1.12,0.48,0.72), STONE_LIGHT, "WallMerlon")
+			_box(self, Vector3(x-float(side)*0.63,0.92,z), Vector3(0.22,1.9,0.62), STONE_LIGHT, "WallButtress")
+	_box(self, Vector3(cx,0.95,cz-half), Vector3(29,1.9,1.15), STONE, "OuterWall")
+	_box(self, Vector3(cx,1.98,cz-half), Vector3(29,0.22,1.42), STONE_LIGHT, "WallWalk")
+	_box(self, Vector3(cx,0.18,cz-half), Vector3(29,0.22,1.38), STONE.darkened(0.16), "WallPlinth")
+	for i in range(11):
+		var x := cx - 12.0 + float(i)*2.4
+		_box(self, Vector3(x,2.18,cz-half), Vector3(0.72,0.48,1.12), STONE_LIGHT, "WallMerlon")
+	# Front wall is split around the monumental Iranian gate.
+	_box(self, Vector3(cx-8.2,0.95,cz+half), Vector3(12.6,1.9,1.15), STONE, "OuterWall")
+	_box(self, Vector3(cx+8.2,0.95,cz+half), Vector3(12.6,1.9,1.15), STONE, "OuterWall")
+	_box(self, Vector3(cx,1.25,cz+half), Vector3(5.2,2.5,1.55), STONE, "PersianGatehouse")
+	_box(self, Vector3(cx,2.55,cz+half), Vector3(6.0,0.3,1.9), STONE_LIGHT, "GateCornice")
+	_arch(self, Vector3(cx,1.15,cz+half+0.82), 4.1, TURQUOISE)
+	for i in range(4):
+		_box(self, Vector3(cx,0.16+float(i)*0.08,cz+half+1.6+float(i)*0.38), Vector3(4.7-float(i)*0.32,0.16,0.55), STONE_LIGHT, "GateStair")
 	for x in [cx-half,cx+half]:
 		for z in [cz-half,cz+half]:
-			_cylinder(self, Vector3(x,1.35,z), 1.05, 2.7, STONE_LIGHT, 12)
-			_dome(self, Vector3(x,2.9,z), 0.85, TURQUOISE)
+			_cylinder(self, Vector3(x,1.65,z), 1.28, 3.3, STONE_LIGHT, 16)
+			_cylinder(self, Vector3(x,3.28,z), 1.42, 0.22, GOLD, 16)
+			_dome(self, Vector3(x,4.0,z), 1.12, TURQUOISE)
+			for n in range(8):
+				var a := TAU*float(n)/8.0
+				_box(self, Vector3(x+cos(a)*1.1,3.58,z+sin(a)*1.1), Vector3(0.34,0.42,0.34), STONE_LIGHT, "TowerCrenel")
 
 func _make_persian_outer_districts() -> void:
 	for x in [-28.0,-14.0]:
