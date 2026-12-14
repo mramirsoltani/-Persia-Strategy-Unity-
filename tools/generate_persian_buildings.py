@@ -19,9 +19,14 @@ def add(m,n,c):
 def box(n,p,s,c):
  m=trimesh.creation.box(extents=s);m.apply_translation(p);add(m,n,c)
 def cyl(n,p,r,h,c,k=16):
- m=trimesh.creation.cylinder(radius=r,height=h,sections=k);m.apply_translation(p);add(m,n,c)
+ # trimesh primitives are Z-up; Godot scenes are Y-up.
+ m=trimesh.creation.cylinder(radius=r,height=h,sections=k)
+ m.apply_transform(trimesh.transformations.rotation_matrix(-math.pi/2,[1,0,0]))
+ m.apply_translation(p);add(m,n,c)
 def cone(n,p,r,h,c,k=12):
- m=trimesh.creation.cone(radius=r,height=h,sections=k);m.apply_translation(p);add(m,n,c)
+ m=trimesh.creation.cone(radius=r,height=h,sections=k)
+ m.apply_transform(trimesh.transformations.rotation_matrix(-math.pi/2,[1,0,0]))
+ m.apply_translation(p);add(m,n,c)
 def ball(n,p,s,c):
  m=trimesh.creation.icosphere(subdivisions=2);m.apply_scale(s);m.apply_translation(p);add(m,n,c)
 def roof(n,x,y,z,w,d,h,c):
@@ -105,6 +110,51 @@ def surface_detail(kind):
     for n in range(6):
      box("tower_merlon_detail",(x,4.35,z-0.7+n*.28),(.26,.35,.24),"light")
 
+
+def beam(n,a,b,r,c,sections=10):
+ a=np.asarray(a,dtype=float);b=np.asarray(b,dtype=float)
+ if np.linalg.norm(b-a)<1e-5:return
+ m=trimesh.creation.cylinder(radius=r,segment=np.array([a,b]),sections=sections)
+ add(m,n,c)
+
+def persian_dome(n,x,y,z,r,h,base="turq"):
+ profile=[(0.00,0.00),(.78,.06),(.96,.22),(1.00,.42),(.91,.67),(.70,.91),(.42,1.12),(.18,1.34),(.08,1.48),(0.0,1.58)]
+ vertices=[];faces=[];segments=32
+ for rr,yy in profile:
+  for i in range(segments):
+   a=math.tau*i/segments
+   vertices.append([x+math.cos(a)*r*rr,y+h*yy,z+math.sin(a)*r*rr])
+ for j in range(len(profile)-1):
+  for i in range(segments):
+   a=j*segments+i;b=j*segments+(i+1)%segments
+   c=(j+1)*segments+(i+1)%segments;d=(j+1)*segments+i
+   faces.extend([[a,b,c],[a,c,d]])
+ add(trimesh.Trimesh(vertices=np.asarray(vertices),faces=np.asarray(faces),process=True),n,base)
+ for i in range(16):
+  a=math.tau*i/16
+  pts=[[x+math.cos(a)*r*rr,y+h*yy,z+math.sin(a)*r*rr] for rr,yy in profile[1:-1]]
+  for j in range(len(pts)-1):
+   beam(n+"_rib_%02d_%02d"%(i,j),pts[j],pts[j+1],max(.018,r*.018),"cream",6)
+ cyl(n+"_neck_ring",(x,y+h*.09,z),r*.82,.09,"gold",24)
+ cyl(n+"_crown_ring",(x,y+h*1.34,z),r*.19,.07,"gold",16)
+ cone(n+"_finial",(x,y+h*1.66,z),r*.12,h*.28,"gold",12)
+
+def stepped_octagon(n,x,y,z,r,h,c):
+ cyl(n+"_lower",(x,y+h*.28,z),r,h*.56,c,8)
+ cyl(n+"_cornice",(x,y+h*.58,z),r*1.12,h*.12,"light",8)
+ cyl(n+"_upper",(x,y+h*.77,z),r*.91,h*.34,c,8)
+ for i in range(8):
+  a=math.tau*i/8
+  box(n+"_panel_%d"%i,(x+math.cos(a)*r*.93,y+h*.3,z+math.sin(a)*r*.93),(.18,h*.35,.08),"turq")
+
+def roof_tile_rows(n,x,y,z,w,d,rows=7,cols=9,c="roof"):
+ for row in range(rows):
+  zz=z-d*.42+row*(d*.84/max(1,rows-1))
+  yy=y+row*.055
+  for col in range(cols):
+   xx=x-w*.44+col*(w*.88/max(1,cols-1))
+   box(n+"_tile_%02d_%02d"%(row,col),(xx,yy,zz),(w*.095,.075,d*.15),c)
+
 def build(kind):
  global scene
  scene=trimesh.Scene();foundation(kind)
@@ -120,7 +170,7 @@ def build(kind):
    box("window",(x,3.5,1.29),(.38,.65,.08),"turq");box("lintel",(x,3.88,1.34),(.55,.12,.12),"gold")
   box("tile_band",(0,2.85,1.82),(3.6,.18,.08),"turq")
   for x in (-1.25,-.65,0,.65,1.25):ball("tile_rosette",(x,2.86,1.9),(.1,.1,.06),"gold")
-  cyl("dome_drum",(0,4.62,-.05),.95,.42,"light");ball("dome",(0,5.12,-.05),(1.02,.78,1.02),"turq");cone("dome_spire",(0,5.98,-.05),.19,.48,"gold")
+  stepped_octagon("central_dome_drum",0,4.48,-.05,.94,.78,"light");persian_dome("central_persian_dome",0,4.82,-.05,1.02,.82,"turq")
   # Layered Persian fortress detailing: machicolation ring, battlements, pilasters and recessed windows.
   for x in (-1.35,-.68,0,.68,1.35):
    box("front_masonry_course",(x,.78,1.805),(.58,.12,.08),"light")
@@ -165,6 +215,21 @@ def build(kind):
   for x in (-1.8,1.8):
    for z in (-1.4,1.4):
     box("corner_quoin",(x,1.45,z),(.24,2.15,.24),"light")
+  # Smaller domed pavilions give the keep a layered Persian skyline.
+  for x in (-2.28,2.28):
+   stepped_octagon("side_dome_drum",x,2.95,-.15,.48,.42,"stone")
+   persian_dome("side_persian_dome",x,3.15,-.15,.54,.48,"turq2")
+  # Deep-set monumental iwan with a framed threshold and glazed courses.
+  box("iwan_outer_shadow",(0,1.48,2.72),(2.28,2.58,.18),"dark")
+  box("iwan_inner_reveal",(0,1.48,2.83),(1.74,2.18,.08),"turq")
+  box("iwan_threshold",(0,.30,2.92),(2.8,.18,.72),"light")
+  for x in (-1.18,1.18):
+   box("iwan_frame_pier",(x,1.62,2.76),(.20,2.75,.28),"cream")
+   box("iwan_frame_cap",(x,3.02,2.78),(.42,.18,.38),"gold")
+  for y in (.92,1.02,2.72,2.82):
+   box("glazed_course",(0,y,1.96),(3.25,.055,.10),"turq")
+  for x in (-1.42,-.95,-.48,0,.48,.95,1.42):
+   ball("glaze_rosette",(x,2.88,2.00),(.09,.09,.055),"gold")
   # Remove all banners/flags; the identity comes from architecture, not flags.
  elif kind=="lumber":
   box("mill_body",(0,1,0),(3.45,1.35,2.55),"wood");box("front_beam",(0,1.62,1.32),(3.65,.18,.18),"wood2")
@@ -201,6 +266,38 @@ def build(kind):
   for x in (-2.15,2.15):
    box("rack",(x,.9,.8),(.14,1.5,.14),"wood")
    for j in range(3):box("spear",(x-.18+j*.18,1.65,.8),(.035,1.5,.035),"wood2");cone("spear_tip",(x-.18+j*.18,2.42,.8),.09,.2,"silver",8)
+ # Functional buildings receive distinct, readable construction language.
+ if kind=="lumber":
+  roof_tile_rows("mill_roof_tiles",0,2.42,0,3.9,2.9,6,9,"roof")
+  for x in (-1.55,1.55):
+   beam("mill_diagonal_brace",(x,.55,1.42),(x,1.9,1.42),.075,"wood2",8)
+  cyl("mill_wheel_outer",(2.05,1.12,-.18),.78,.13,"wood2",24)
+  cyl("mill_wheel_inner",(2.05,1.12,-.18),.58,.15,"wood",24)
+  cyl("mill_wheel_hub",(2.05,1.12,-.18),.19,.2,"gold",16)
+  for i in range(12):
+   a=math.tau*i/12
+   beam("mill_wheel_spoke_"+str(i),(2.05+math.cos(a)*.18,1.12+math.sin(a)*.18,-.28),(2.05+math.cos(a)*.68,1.12+math.sin(a)*.68,-.28),.045,"cream",6)
+ elif kind=="farm":
+  for row in range(4):
+   z=-2.15+row*.82
+   box("irrigation_bed_"+str(row),(0,.22,z),(4.9,.12,.62),"sand")
+   box("furrow_water_"+str(row),(0,.295,z),(4.55,.025,.10),"water")
+  for x in (-2.48,2.48):
+   box("field_border_"+str(x),(x,.25,0),(.18,.22,5.4),"light")
+  box("irrigation_channel",(2.8,.25,0),(.32,.16,5.1),"water")
+  for i in range(5):
+   box("farm_store_sack",(1.85,.48,-1.45+i*.58),(.48,.46,.42),"cream")
+ elif kind.endswith("_mine"):
+  for x in (-.88,.88):
+   box("mine_portal_foot_"+str(x),(x,.20,1.18),(.34,.26,.38),"stone")
+  box("mine_portal_header",(0,1.92,1.22),(2.35,.24,.34),"wood2")
+  for i in range(4):
+   beam("mine_support_brace_"+str(i),(-.78+i*.52,.42,1.16),(-.78+i*.52,1.72,1.16),.055,"wood",8)
+  ore_color={"gold_mine":"gold","silver_mine":"silver","iron_mine":"iron"}[kind]
+  for i in range(9):
+   a=math.tau*i/9
+   ball("ore_cluster_"+str(i),(math.cos(a)*1.5,.58,1.68+math.sin(a)*.48),(.18,.22,.20),ore_color)
+
  surface_detail(kind)
  scene.export(os.path.join(OUT,kind+".glb"))
 for k in ("citadel","lumber","farm","iron_mine","silver_mine","gold_mine","barracks"):
