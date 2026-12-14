@@ -80,7 +80,9 @@ func _process(delta: float) -> void:
 		training_time -= delta
 		if training_time <= 0.0:
 			troops += 1
-			soldiers.append(_make_soldier(_soldier_centroid() + Vector3(0.7,0,0.5)))
+			var trained_unit := _make_soldier(_soldier_centroid() + Vector3(0.7,0,0.5))
+			trained_unit.scale = Vector3.ONE * (1.0 + minf(0.18, float(troop_level - 1) * 0.025))
+			soldiers.append(trained_unit)
 			if training_queue > 0:
 				training_queue -= 1
 				training_time = 12.0
@@ -221,7 +223,7 @@ func _spawn_initial_city() -> void:
 	_create_building("farm", Vector3(7,0,-5), 1)
 	_create_building("well", Vector3(-7,0,5), 1)
 	_create_building("barracks", Vector3(7,0,5), 1)
-	for i in range(6):
+	for i in range(8):
 		var soldier := _make_soldier(Vector3(-4.0 + float(i)*0.45,0,5.2))
 		soldiers.append(soldier)
 
