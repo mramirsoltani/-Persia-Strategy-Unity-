@@ -63,8 +63,7 @@ def surface_detail(kind):
    z=-1.28+row*.58
    for col in range(7):
     x=-1.5+col*.5
-    tile=box(kind+"_roof_tile_%d_%d"%(row,col),(x,roof_y-row*.045,z),(.46,.10,.53),"roof")
-    tile.apply_translation([0,0,0])
+    box(kind+"_roof_tile_%d_%d"%(row,col),(x,roof_y-row*.045,z),(.46,.10,.53),"roof")
   box(kind+"_roof_ridge",(0,roof_y+.12,0),(.24,.18,3.2),"turq")
  # Carved column capitals and bases, repeated on the main public facade.
  if kind in ("citadel","barracks"):
