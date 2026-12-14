@@ -297,10 +297,9 @@ func _setup_build_slots() -> void:
 			marker.mesh = ring
 			marker.position = pos + Vector3(0, 0.07, 0)
 			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color("#d9bd75")
+			mat.albedo_color = Color("#d9bd75", 0.58)
 			mat.roughness = 0.7
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.albedo_color.a = 0.58
 			marker.material_override = mat
 			marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(marker)
