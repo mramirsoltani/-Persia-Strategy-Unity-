@@ -521,6 +521,43 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 		for band_index in range(band_count):
 			var y := 0.35 + float(band_index) * 0.16
 			_box(root, Vector3(0, y, footprint * 0.51), Vector3(footprint * 0.82, 0.035, 0.035), _accent(level), "FacadeBand")
+	_add_architectural_finish(root, kind, level, footprint, h, tier)
+
+func _add_architectural_finish(root: Node3D, kind: String, level: int, footprint: float, h: float, tier: Color) -> void:
+	# Common architectural language: carved stone plinths, framed openings,
+	# layered cornices and restrained turquoise tilework.
+	var stone_trim := STONE_LIGHT.lightened(0.08) if level >= 12 else tier.lightened(0.16)
+	var plinth_h := 0.16 if level < 7 else 0.24
+	_box(root, Vector3(0,0.27,0), Vector3(footprint * 1.08,plinth_h,footprint * 1.08), tier.darkened(0.12), "RaisedPlinth")
+	_box(root, Vector3(0,0.38,footprint * 0.53), Vector3(footprint * 0.88,0.07,0.09), stone_trim, "FrontSill")
+	if kind != "citadel" and kind != "farm" and kind != "lumber":
+		# Deep-set entrance with a contrasting lintel and two carved jambs.
+		_box(root, Vector3(0,0.78,footprint * 0.52), Vector3(0.58,0.98,0.10), Color("#49382f"), "RecessedEntrance")
+		for side in [-1,1]:
+			_box(root, Vector3(float(side)*0.36,0.82,footprint*0.56), Vector3(0.12,1.12,0.14), stone_trim, "DoorJamb")
+		_box(root, Vector3(0,1.39,footprint*0.56), Vector3(0.88,0.16,0.16), _accent(level), "DoorLintel")
+	if level >= 4:
+		for side in [-1,1]:
+			_box(root, Vector3(float(side)*footprint*0.39,1.08,-footprint*0.51), Vector3(0.12,0.72,0.12), stone_trim, "RearFacadePilaster")
+	if level >= 7:
+		for side in [-1,1]:
+			_box(root, Vector3(float(side)*footprint*0.51,1.16,footprint*0.18), Vector3(0.16,1.35,0.16), stone_trim, "FrontFacadePilaster")
+		_box(root, Vector3(0,1.88,0), Vector3(footprint*1.12,0.16,footprint*1.12), tier.darkened(0.14), "UpperCornice")
+	if level >= 9:
+		for side in [-1,1]:
+			var window := _box(root, Vector3(float(side)*0.72,1.05,footprint*0.525), Vector3(0.34,0.48,0.055), Color("#315e60"), "EnamelWindow")
+			_box(root, Vector3(float(side)*0.72,1.05,footprint*0.56), Vector3(0.42,0.07,0.08), GOLD if level >= 14 else stone_trim, "WindowLintel")
+	if level >= 12:
+		_box(root, Vector3(0,2.08,footprint*0.48), Vector3(footprint*0.92,0.09,0.12), TURQUOISE, "TurquoiseTileBand")
+		for side in [-1,1]:
+			_box(root, Vector3(float(side)*footprint*0.52,0.56,0), Vector3(0.2,0.16,footprint*1.04), stone_trim, "CornerStone")
+	if level >= 14:
+		for side in [-1,1]:
+			_cylinder(root, Vector3(float(side)*footprint*0.48,2.35,footprint*0.48), 0.11,0.42,GOLD,10)
+		_box(root, Vector3(0,2.48,0), Vector3(footprint*0.82,0.12,footprint*0.82), GOLD.darkened(0.18), "RoyalCornice")
+	if level >= 17:
+		for side in [-1,1]:
+			_arch(root, Vector3(float(side)*footprint*0.48,1.55,footprint*0.55), 0.62, TURQUOISE)
 
 func _tier_material(level: int) -> Color:
 	if level <= 3: return WOOD
