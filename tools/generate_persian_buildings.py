@@ -55,8 +55,31 @@ def build(kind):
   box("tile_band",(0,2.85,1.82),(3.6,.18,.08),"turq")
   for x in (-1.25,-.65,0,.65,1.25):ball("tile_rosette",(x,2.86,1.9),(.1,.1,.06),"gold")
   cyl("dome_drum",(0,4.62,-.05),.95,.42,"light");ball("dome",(0,5.12,-.05),(1.02,.78,1.02),"turq");cone("dome_spire",(0,5.98,-.05),.19,.48,"gold")
-  for x in (-2.35,2.35):
-   cyl("banner_pole",(x,2.4,2),.055,3.5,"gold",8);box("banner",(x,3.45,2),(.72,.88,.06),"red");ball("banner_badge",(x,3.48,2.045),(.17,.22,.05),"gold")
+  # Layered Persian fortress detailing: machicolation ring, battlements, pilasters and recessed windows.
+  for x in (-1.35,-.68,0,.68,1.35):
+   box("front_masonry_course",(x,.78,1.805),(.58,.12,.08),"light")
+   box("front_stone_joint",(x,1.22,1.805),(.035,.72,.045),"dark")
+  for x in (-1.45,1.45):
+   box("facade_pilaster",(x,1.72,1.84),(.22,2.15,.22),"light")
+   box("pilaster_cap",(x,2.82,1.86),(.38,.18,.3),"gold")
+   box("deep_window_recess",(x,2.05,1.81),(.42,.72,.08),"dark")
+   box("window_inner_tile",(x,2.05,1.86),(.25,.5,.035),"turq")
+  for x in (-1.85,1.85):
+   for z in (-1.75,1.75):
+    cyl("tower_battlement_band",(x,4.05,z),.72,.16,"cream",12)
+    for i in range(8):
+     a=math.tau*i/8
+     box("tower_merlon",(x+math.cos(a)*.61,4.22,z+math.sin(a)*.61),(.22,.28,.22),"light")
+    box("tower_arrow_slit",(x,3.05,z+(.64 if z>0 else -.64)),(.12,.52,.06),"dark")
+  # Tall iwan entrance is emphasized with layered arch archivolts and a stair landing.
+  for depth, width, height, material in ((2.54,1.82,2.28,"light"),(2.61,1.55,2.02,"turq"),(2.68,1.28,1.78,"cream")):
+   arch("layered_iwan",0,.28,depth,width,height,.12,material)
+  box("iwan_spandrel",(0,2.28,2.57),(2.15,.22,.12),"turq")
+  for x in (-.9,-.45,0,.45,.9):
+   ball("iwan_tile_rosette",(x,2.3,2.65),(.07,.07,.045),"gold")
+  for i in range(6):
+   box("wide_entry_step",(0,.12+i*.045,2.85+i*.25),(2.5-i*.13,.12,.38),"light")
+  # Remove all banners/flags; the identity comes from architecture, not flags.
  elif kind=="lumber":
   box("mill_body",(0,1,0),(3.45,1.35,2.55),"wood");box("front_beam",(0,1.62,1.32),(3.65,.18,.18),"wood2")
   for x in (-1.45,1.45):box("support",(x,1,1.18),(.18,1.7,.18),"wood2")
