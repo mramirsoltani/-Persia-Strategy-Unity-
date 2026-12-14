@@ -82,6 +82,13 @@ var status_label: Label
 var resource_label: Label
 var selection_label: Label
 var action_box: VBoxContainer
+var context_panel: PanelContainer
+var context_title: Label
+var context_hint: Label
+var selected_plot := Vector3.ZERO
+var has_selected_plot := false
+var build_slot_positions: Array[Vector3] = []
+var slot_markers: Array[MeshInstance3D] = []
 
 func _ready() -> void:
 	_build_world()
@@ -89,6 +96,7 @@ func _ready() -> void:
 	_build_hud()
 	_spawn_initial_city()
 	_load_game()
+	_setup_build_slots()
 	_refresh_hud()
 	set_process(true)
 
@@ -140,10 +148,11 @@ func _build_world() -> void:
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("#d8cfb4")
+	environment.background_color = Color("#9eaa9a")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#d5d4bd")
-	environment.ambient_light_energy = 0.55
+	environment.ambient_light_color = Color("#d9dfcf")
+	environment.ambient_light_energy = 0.72
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	env.environment = environment
 	add_child(env)
 
@@ -153,10 +162,17 @@ func _build_world() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 
-	_box(self, Vector3(0,-0.45,0), Vector3(FIELD_SIZE,0.8,FIELD_SIZE), Color("#78824c"), "Terrain")
-	_box(self, Vector3(0,-0.02,0), Vector3(31.5,0.08,31.5), Color("#8e8b5a"), "InnerGround")
-	_make_road(Vector3(0,0.04,0), Vector3(0.0,0.04,15.0), 2.2)
-	_make_road(Vector3(-14,0.04,1.0), Vector3(14,0.04,1.0), 1.7)
+	_box(self, Vector3(0,-0.45,0), Vector3(FIELD_SIZE,0.8,FIELD_SIZE), Color("#596b43"), "Terrain")
+	_box(self, Vector3(0,-0.02,0), Vector3(31.5,0.08,31.5), Color("#9b9a68"), "InnerGround")
+	for ix in range(-7,8):
+		for iz in range(-7,8):
+			if (ix + iz) % 3 == 0:
+				_box(self, Vector3(float(ix)*2.0,0.025,float(iz)*2.0), Vector3(1.92,0.035,1.92), Color("#a3a06d") if (ix*3+iz)%2==0 else Color("#929866"), "GroundPatch")
+	_make_road(Vector3(0,0.08,0), Vector3(0.0,0.08,15.0), 2.0)
+	_make_road(Vector3(-14,0.08,1.0), Vector3(14,0.08,1.0), 1.6)
+	for side in [-1,1]:
+		for z in range(-12,13,4):
+			_make_rock(Vector3(float(side)*12.4,0.0,float(z)))
 	for x in range(-14,15,2):
 		for z in range(-14,15,2):
 			if abs(x) < 2 and abs(z) < 2: continue
@@ -188,13 +204,14 @@ func _build_hud() -> void:
 	layer.add_child(root)
 
 	var top := PanelContainer.new()
-	top.anchor_left = 0.02
-	top.anchor_right = 0.98
-	top.anchor_top = 0.02
-	top.anchor_bottom = 0.13
-	top.add_theme_stylebox_override("panel", _panel_style(Color("#202a24dd")))
+	top.anchor_left = 0.015
+	top.anchor_right = 0.985
+	top.anchor_top = 0.015
+	top.anchor_bottom = 0.105
+	top.add_theme_stylebox_override("panel", _panel_style(Color("#18251feF")))
 	root.add_child(top)
 	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 14)
 	top.add_child(top_row)
 	var title := Label.new()
 	title.text = "فرمانروایی پارس"
@@ -202,38 +219,43 @@ func _build_hud() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(title)
 	resource_label = Label.new()
-	resource_label.add_theme_font_size_override("font_size", 17)
+	resource_label.add_theme_font_size_override("font_size", 15)
 	top_row.add_child(resource_label)
+	var map_button := Button.new()
+	map_button.text = "نقشه جهان"
+	map_button.custom_minimum_size = Vector2(120, 42)
+	map_button.pressed.connect(_open_world_map)
+	top_row.add_child(map_button)
 
-	var bottom := PanelContainer.new()
-	bottom.anchor_left = 0.02
-	bottom.anchor_right = 0.98
-	bottom.anchor_top = 0.82
-	bottom.anchor_bottom = 0.98
-	bottom.add_theme_stylebox_override("panel", _panel_style(Color("#202a24ee")))
-	root.add_child(bottom)
-	var bottom_row := HBoxContainer.new()
-	bottom.add_child(bottom_row)
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bottom_row.add_child(left)
-	selection_label = Label.new()
-	selection_label.text = "شهر پارس"
-	selection_label.add_theme_font_size_override("font_size", 18)
-	left.add_child(selection_label)
-	status_label = Label.new()
-	status_label.text = "برای انتخاب ساختمان روی آن لمس کنید؛ برای حرکت دوربین فضای زمین را بکشید."
-	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	left.add_child(status_label)
+	context_panel = PanelContainer.new()
+	context_panel.anchor_left = 0.015
+	context_panel.anchor_right = 0.985
+	context_panel.anchor_top = 0.76
+	context_panel.anchor_bottom = 0.985
+	context_panel.add_theme_stylebox_override("panel", _panel_style(Color("#17251fee")))
+	root.add_child(context_panel)
+	var context_row := HBoxContainer.new()
+	context_row.add_theme_constant_override("separation", 18)
+	context_panel.add_child(context_row)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	context_row.add_child(info)
+	context_title = Label.new()
+	context_title.text = "شهر پارس"
+	context_title.add_theme_font_size_override("font_size", 20)
+	info.add_child(context_title)
+	context_hint = Label.new()
+	context_hint.text = "برای حرکت در شهر، زمین را بکشید. جای خالی را لمس کنید تا ساخت‌وساز انجام دهید."
+	context_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(context_hint)
+	var action_scroll := ScrollContainer.new()
+	action_scroll.custom_minimum_size = Vector2(330, 0)
+	action_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	context_row.add_child(action_scroll)
 	action_box = VBoxContainer.new()
-	action_box.custom_minimum_size.x = 280
-	bottom_row.add_child(action_box)
-	_add_button(action_box, "ساخت‌وساز", _show_build_menu)
-	_add_button(action_box, "آموزش نیرو", _train)
-	_add_button(action_box, "ارتقای نیروها", _upgrade_troops)
-	_add_button(action_box, "ارتقای ساختمان", _upgrade_selected)
-	_add_button(action_box, "نقشه جهان", _open_world_map)
-
+	action_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	action_scroll.add_child(action_box)
+	context_panel.visible = false
 func _panel_style(color: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
@@ -252,6 +274,47 @@ func _add_button(parent: Control, caption: String, action: Callable) -> void:
 	button.custom_minimum_size = Vector2(0, 38)
 	button.pressed.connect(action)
 	parent.add_child(button)
+
+func _setup_build_slots() -> void:
+	build_slot_positions.clear()
+	slot_markers.clear()
+	for x in [-10.0, -5.0, 0.0, 5.0, 10.0]:
+		for z in [-10.0, -5.0, 0.0, 5.0, 10.0]:
+			if absf(x) > 10.0 or absf(z) > 10.0:
+				continue
+			var pos := Vector3(x, 0.0, z)
+			if _building_near(pos, 2.7):
+				continue
+			build_slot_positions.append(pos)
+			var marker := MeshInstance3D.new()
+			var ring := CylinderMesh.new()
+			ring.top_radius = 0.78
+			ring.bottom_radius = 0.78
+			ring.height = 0.045
+			ring.radial_segments = 24
+			marker.mesh = ring
+			marker.position = pos + Vector3(0, 0.07, 0)
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color("#d9bd75")
+			mat.roughness = 0.7
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.albedo_color.a = 0.58
+			marker.material_override = mat
+			marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(marker)
+			slot_markers.append(marker)
+	_refresh_build_slots()
+
+func _building_near(pos: Vector3, radius: float) -> bool:
+	for building in buildings:
+		if is_instance_valid(building) and Vector2(building.position.x - pos.x, building.position.z - pos.z).length() < radius:
+			return true
+	return false
+
+func _refresh_build_slots() -> void:
+	for i in range(build_slot_positions.size()):
+		if i < slot_markers.size() and is_instance_valid(slot_markers[i]):
+			slot_markers[i].visible = not _building_near(build_slot_positions[i], 2.7)
 
 func _spawn_initial_city() -> void:
 	_create_building("citadel", Vector3(0,0,0), 1)
@@ -272,6 +335,7 @@ func _create_building(kind: String, pos: Vector3, level: int) -> Node3D:
 	add_child(root)
 	buildings.append(root)
 	_building_model(root, kind, level)
+	_refresh_build_slots()
 	return root
 
 func _building_model(root: Node3D, kind: String, level: int) -> void:
@@ -517,7 +581,8 @@ func _cone(parent: Node3D, pos: Vector3, radius: float, height: float, color: Co
 func _material(color: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.roughness = 0.88
+	mat.roughness = 0.76
+	mat.metallic = 0.025
 	return mat
 
 func _roof(parent: Node3D, pos: Vector3, width: float, depth: float, color: Color) -> void:
@@ -564,16 +629,23 @@ func _make_wall_ring() -> void:
 			_box(self, Vector3(x,1.0,z), Vector3(1.5,2.0,1.5), STONE_LIGHT, "WallTower")
 
 func _make_tree(pos: Vector3) -> void:
-	_cylinder(self, pos+Vector3(0,0.7,0), 0.16, 1.4, Color("#64452d"), 7)
-	var crown := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.9
-	mesh.height = 1.6
-	crown.mesh = mesh
-	crown.position = pos+Vector3(0,1.8,0)
-	crown.material_override = _material(Color("#536d42"))
-	add_child(crown)
-
+	var variation := int(absf(pos.x * 17.0 + pos.z * 31.0)) % 3
+	var trunk_height := 1.35 + float(variation) * 0.18
+	_cylinder(self, pos + Vector3(0, trunk_height * 0.5, 0), 0.19, trunk_height, Color("#60412b"), 9)
+	for branch in [-1, 1]:
+		var limb := _cylinder(self, pos + Vector3(float(branch) * 0.28, trunk_height * 0.82, 0), 0.075, 0.82, Color("#705037"), 7)
+		limb.rotation.z = deg_to_rad(float(branch) * -34.0)
+	var crown_colors := [Color("#496b3d"), Color("#5d7845"), Color("#6f854b")]
+	for i in range(3):
+		var crown := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.78 if i == 0 else 0.62
+		mesh.height = 1.35 if i == 0 else 1.08
+		crown.mesh = mesh
+		crown.position = pos + Vector3((float(i) - 1.0) * 0.42, trunk_height + 0.55 + (0.18 if i == 1 else 0.0), 0.0 if i != 2 else 0.28)
+		crown.material_override = _material(crown_colors[(variation + i) % crown_colors.size()])
+		crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(crown)
 func _make_rock(pos: Vector3) -> void:
 	var rock := MeshInstance3D.new()
 	var mesh := SphereMesh.new()
@@ -640,28 +712,85 @@ func _make_soldier(pos: Vector3) -> Node3D:
 	_cylinder(unit, Vector3(-0.25,0.5,0.05), 0.3, 0.08, Color("#9c713e"), 8)
 	return unit
 
-func _show_build_menu() -> void:
+func _clear_context_actions() -> void:
 	for child in action_box.get_children():
 		child.queue_free()
+
+func _show_build_menu() -> void:
+	if not has_selected_plot:
+		return
+	_clear_context_actions()
+	context_panel.visible = true
+	context_title.text = "ساخت‌وساز در زمین انتخاب‌شده"
+	context_hint.text = "فقط ساختمان‌های قابل‌ساخت و دارای منابع کافی نمایش داده می‌شوند. پس از انتخاب، ساختمان در همین محل ساخته می‌شود."
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(300, 150)
+	action_box.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	var available := 0
 	for key in BUILDING_COSTS:
 		var data: Dictionary = BUILDING_COSTS[key]
-		var caption := "%s  | چوب %d سنگ %d" % [data.name, data.wood, data.stone]
-		_add_button(action_box, caption, func(): _begin_build(str(key)))
-	_add_button(action_box, "بازگشت", _restore_actions)
+		if key == "gold_mine" and _has_building_kind("gold_mine"):
+			continue
+		if wood < int(data.wood) or stone < int(data.stone):
+			continue
+		var caption := "%s  |  چوب %d  سنگ %d" % [data.name, data.wood, data.stone]
+		var button := Button.new()
+		button.text = caption
+		button.custom_minimum_size.y = 42
+		button.pressed.connect(_begin_build.bind(str(key)))
+		list.add_child(button)
+		available += 1
+	if available == 0:
+		var empty := Label.new()
+		empty.text = "ساختمان قابل‌ساختی با منابع فعلی آزاد نیست."
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		list.add_child(empty)
+	var cancel := Button.new()
+	cancel.text = "انصراف"
+	cancel.pressed.connect(_close_context)
+	action_box.add_child(cancel)
+
+func _has_building_kind(kind: String) -> bool:
+	for building in buildings:
+		if is_instance_valid(building) and str(building.get_meta("kind", "")) == kind:
+			return true
+	return false
+
+func _close_context() -> void:
+	context_panel.visible = false
+	has_selected_plot = false
+	selected_building = null
+	selected_soldier = null
+	selected_kind = ""
+	build_kind = ""
 
 func _restore_actions() -> void:
-	for child in action_box.get_children(): child.queue_free()
-	_add_button(action_box, "ساخت‌وساز", _show_build_menu)
-	_add_button(action_box, "آموزش نیرو", _train)
-	_add_button(action_box, "ارتقای ساختمان", _upgrade_selected)
-	_add_button(action_box, "نقشه جهان", _open_world_map)
+	_close_context()
 
 func _begin_build(kind: String) -> void:
-	build_kind = kind
-	selected_kind = ""
-	status_label.text = "جای خالی مناسب را روی زمین لمس کنید تا %s ساخته شود." % BUILDING_COSTS[kind].name
-	_restore_actions()
-
+	if not has_selected_plot:
+		return
+	var cost: Dictionary = BUILDING_COSTS[kind]
+	if wood < int(cost.wood) or stone < int(cost.stone):
+		context_hint.text = "منابع کافی برای ساخت ندارید."
+		return
+	if kind == "gold_mine" and _has_building_kind("gold_mine"):
+		context_hint.text = "در هر شهر فقط یک معدن طلا مجاز است."
+		return
+	if _building_near(selected_plot, 2.7):
+		context_hint.text = "این محل دیگر خالی نیست."
+		_refresh_build_slots()
+		return
+	wood -= int(cost.wood)
+	stone -= int(cost.stone)
+	var made := _create_building(kind, selected_plot, 1)
+	_select_building(made)
+	_refresh_build_slots()
+	_refresh_hud()
+	_save_game()
 func _upgrade_troops() -> void:
 	var has_academy := false
 	for building in buildings:
@@ -738,8 +867,9 @@ func _upgrade_selected() -> void:
 	buildings.erase(selected_building)
 	selected_building.queue_free()
 	selected_building = _create_building(kind,pos,level+1)
-	selection_label.text = "%s — سطح %d" % [BUILDING_COSTS.get(kind,{"name":"ارگ"}).get("name","ارگ"),level+1]
+	_select_building(selected_building)
 	status_label.text = "ساختمان بازسازی شد و به سطح %d رسید." % (level+1)
+	_refresh_build_slots()
 	_refresh_hud()
 	_save_game()
 
@@ -783,42 +913,16 @@ func _pan_camera(delta: Vector2) -> void:
 func _pick_world(screen_pos: Vector2) -> void:
 	var from := camera.project_ray_origin(screen_pos)
 	var direction := camera.project_ray_normal(screen_pos)
-	var plane := Plane(Vector3.UP,0.0)
-	var hit = plane.intersects_ray(from,direction)
-	if hit == null: return
-	var point: Vector3 = hit
-	if not build_kind.is_empty():
-		var snapped := Vector3(round(point.x/4.0)*4.0,0,round(point.z/4.0)*4.0)
-		if abs(snapped.x)>12 or abs(snapped.z)>12:
-			status_label.text = "بیرون از محدوده ساخت است."
-			return
-		for b in buildings:
-			if b.position.distance_to(snapped) < 2.6:
-				status_label.text = "این محل اشغال است."
-				return
-		if build_kind == "gold_mine":
-			for existing in buildings:
-				if is_instance_valid(existing) and str(existing.get_meta("kind", "")) == "gold_mine":
-					status_label.text = "در هر شهر فقط یک معدن طلا مجاز است."
-					return
-		var cost: Dictionary = BUILDING_COSTS[build_kind]
-		if wood < int(cost.wood) or stone < int(cost.stone):
-			status_label.text = "منابع کافی برای ساخت ندارید."
-			return
-		wood -= int(cost.wood)
-		stone -= int(cost.stone)
-		var made := _create_building(build_kind,snapped,1)
-		_select_building(made)
-		status_label.text = "ساختمان جدید ساخته شد."
-		build_kind = ""
-		_refresh_hud()
-		_save_game()
+	var hit = Plane(Vector3.UP, 0.0).intersects_ray(from, direction)
+	if hit == null:
 		return
+	var point: Vector3 = hit
 	var nearest_unit: Node3D
-	var unit_distance := 0.95
+	var unit_distance := 0.9
 	for unit in soldiers:
-		if not is_instance_valid(unit): continue
-		var d := Vector2(unit.position.x-point.x,unit.position.z-point.z).length()
+		if not is_instance_valid(unit):
+			continue
+		var d := Vector2(unit.position.x - point.x, unit.position.z - point.z).length()
 		if d < unit_distance:
 			unit_distance = d
 			nearest_unit = unit
@@ -826,26 +930,40 @@ func _pick_world(screen_pos: Vector2) -> void:
 		_select_soldier(nearest_unit)
 		return
 	var nearest: Node3D
-	var best := 2.4
-	for b in buildings:
-		var distance := Vector2(b.position.x-point.x,b.position.z-point.z).length()
+	var best := 2.5
+	for building in buildings:
+		if not is_instance_valid(building):
+			continue
+		var distance := Vector2(building.position.x - point.x, building.position.z - point.z).length()
 		if distance < best:
 			best = distance
-			nearest = b
+			nearest = building
 	if nearest:
-		selected_soldier = null
 		_select_building(nearest)
-	else:
-		if is_instance_valid(selected_soldier):
-			unit_move_target = Vector3(point.x,0,point.z)
-			unit_is_moving = true
-			status_label.text = "فرمان حرکت صادر شد."
-			return
+		return
+	var slot_index := -1
+	var slot_distance := 1.9
+	for i in range(build_slot_positions.size()):
+		var pos: Vector3 = build_slot_positions[i]
+		var distance := Vector2(pos.x - point.x, pos.z - point.z).length()
+		if distance < slot_distance and not _building_near(pos, 2.7):
+			slot_distance = distance
+			slot_index = i
+	if slot_index >= 0:
+		selected_plot = build_slot_positions[slot_index]
+		has_selected_plot = true
 		selected_building = null
-		selected_kind = ""
+		selected_soldier = null
+		selection_label.text = "زمین خالی برای ساخت"
+		_show_build_menu()
+		return
+	if is_instance_valid(selected_soldier):
+		unit_move_target = Vector3(point.x, 0, point.z)
+		unit_is_moving = true
+		status_label.text = "فرمان حرکت صادر شد."
+	else:
+		_close_context()
 		selection_label.text = "شهر پارس"
-		status_label.text = "زمین شهر؛ برای حرکت دوربین بکشید."
-
 func _select_soldier(unit: Node3D) -> void:
 	selected_soldier = unit
 	selected_building = null
@@ -863,8 +981,14 @@ func _select_soldier(unit: Node3D) -> void:
 	selection_ring.visible = true
 	selection_ring.position = unit.position + Vector3(0,0.06,0)
 	selection_label.text = "سرباز پارسی"
-	status_label.text = "نیرو انتخاب شد؛ نقطه مقصد را لمس کنید."
-	_restore_actions()
+	context_panel.visible = true
+	context_title.text = "گروه سربازان"
+	context_hint.text = "برای صدور فرمان حرکت، نقطه مقصد را لمس کنید."
+	_clear_context_actions()
+	var close := Button.new()
+	close.text = "بستن"
+	close.pressed.connect(_close_context)
+	action_box.add_child(close)
 
 func _issue_move_order(screen_pos: Vector2) -> void:
 	if not is_instance_valid(selected_soldier):
@@ -892,13 +1016,41 @@ func _soldier_centroid() -> Vector3:
 func _select_building(building: Node3D) -> void:
 	selected_building = building
 	selected_soldier = null
-	if is_instance_valid(selection_ring): selection_ring.visible = false
+	has_selected_plot = false
+	if is_instance_valid(selection_ring):
+		selection_ring.visible = false
 	selected_kind = str(building.get_meta("kind"))
-	var level := int(building.get_meta("level",1))
-	var name := str(BUILDING_COSTS.get(selected_kind,{"name":"ارگ"}).get("name","ارگ"))
-	selection_label.text = "%s — سطح %d" % [name,level]
-	status_label.text = "ساختمان انتخاب شد؛ می‌توانید آن را ارتقا دهید."
-
+	var level := int(building.get_meta("level", 1))
+	var name := str(BUILDING_COSTS.get(selected_kind, {"name":"ارگ اصلی"}).get("name", "ارگ اصلی"))
+	selection_label.text = "%s — سطح %d" % [name, level]
+	context_panel.visible = true
+	context_title.text = "%s  |  سطح %d" % [name, level]
+	context_hint.text = "برای ارتقا، منابع لازم را مصرف می‌کنید و ظاهر ساختمان با سطح جدید بازسازی می‌شود."
+	_clear_context_actions()
+	if level < 18:
+		var upgrade := Button.new()
+		upgrade.text = "ارتقای ساختمان  |  چوب %d  سنگ %d" % [45 * level, 30 * level]
+		upgrade.custom_minimum_size.y = 44
+		upgrade.pressed.connect(_upgrade_selected)
+		action_box.add_child(upgrade)
+	else:
+		var max_label := Label.new()
+		max_label.text = "حداکثر سطح"
+		action_box.add_child(max_label)
+	if selected_kind == "barracks" or selected_kind == "military_camp":
+		var train_button := Button.new()
+		train_button.text = "آموزش نیرو"
+		train_button.pressed.connect(_train)
+		action_box.add_child(train_button)
+	if selected_kind == "academy":
+		var troop_upgrade := Button.new()
+		troop_upgrade.text = "ارتقای نیروها"
+		troop_upgrade.pressed.connect(_upgrade_troops)
+		action_box.add_child(troop_upgrade)
+	var close := Button.new()
+	close.text = "بستن"
+	close.pressed.connect(_close_context)
+	action_box.add_child(close)
 func _refresh_hud() -> void:
 	if is_instance_valid(resource_label):
 		resource_label.text = "چوب %d | سنگ %d | آهن %d | نقره %d | غذا %d | آب %d | سکه %d | طلا %d | نیرو %d (سطح %d)" % [wood,stone,iron,silver,food,water,coins,rare_gold,troops,troop_level]
