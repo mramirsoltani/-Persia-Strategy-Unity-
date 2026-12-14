@@ -332,6 +332,47 @@ def build(kind):
   for x in (-2.15,2.15):
    box("rack",(x,.9,.8),(.14,1.5,.14),"wood")
    for j in range(3):box("spear",(x-.18+j*.18,1.65,.8),(.035,1.5,.035),"wood2");cone("spear_tip",(x-.18+j*.18,2.42,.8),.09,.2,"silver",8)
+ # All remaining production, storage, research and military buildings get full GLB meshes too.
+ if kind not in ("citadel","lumber","farm","gold_mine","silver_mine","iron_mine","barracks"):
+  stone_kinds=("cavalry","archery","siege_workshop","academy","commander_hall","spy_tower","hospital","gate","clan_hall","weapon_forge","war_hall","tower")
+  body_mat="stone" if kind in stone_kinds else "sand"
+  roof_mat="turq" if kind in ("academy","commander_hall","war_hall","clan_hall","market") else "roof"
+  box(kind+"_foundation",(0,.22,0),(4.65,.42,4.0),"dark")
+  box(kind+"_plinth",(0,.48,0),(4.35,.20,3.72),"light")
+  box(kind+"_main_mass",(0,1.42,0),(3.75,1.82,3.15),body_mat)
+  box(kind+"_cornice",(0,2.38,0),(4.02,.18,3.42),"cream")
+  # Deep front portal, stone archivolt and turquoise shadow reveal.
+  arch(kind+"_portal",0,.48,1.62,1.48,1.88,.18,"cream")
+  box(kind+"_portal_shadow",(0,1.08,1.73),(.78,1.12,.08),"dark")
+  box(kind+"_portal_door",(0,1.0,1.79),(.62,.98,.06),"wood")
+  for x in (-1.38,1.38):
+   cyl(kind+"_column_base",(x,.68,1.56),.25,.18,"gold",12)
+   cyl(kind+"_front_column",(x,1.45,1.56),.14,1.42,"cream",12)
+   cyl(kind+"_column_cap",(x,2.18,1.56),.29,.18,"turq",12)
+   box(kind+"_window_shadow",(x,1.62,1.59),(.34,.62,.08),"dark")
+   box(kind+"_window_glaze",(x,1.62,1.65),(.20,.42,.04),"turq2")
+  # A raised roof silhouette instead of a flat slab.
+  gable(kind+"_roof",0,2.45,0,4.25,3.55,1.05,roof_mat)
+  box(kind+"_roof_ridge",(0,3.52,0),(.20,.16,3.45),"gold")
+  if kind in ("academy","commander_hall","war_hall","clan_hall","market","hospital"):
+   stepped_octagon(kind+"_dome_drum",0,3.15,-.05,.62,.50,"light")
+   persian_dome(kind+"_dome",0,3.38,-.05,.68,.48,roof_mat)
+  if kind in ("spy_tower","tower"):
+   for x in (-1.3,1.3):
+    box(kind+"_tower_pier",(x,2.65,-.65),(.55,2.0,.55),"stone")
+    box(kind+"_tower_cap",(x,3.72,-.65),(.78,.20,.78),"gold")
+  if kind in ("cavalry","barracks","archery","siege_workshop"):
+   for x in (-.85,0,.85):
+    box(kind+"_equipment_rack",(x,.92,-1.2),(.12,1.1,.12),"wood2")
+  if kind.endswith("_store") or kind=="storehouse":
+   for x in (-1.15,0,1.15):
+    box(kind+"_storage_bay",(x,.92,-1.65),(.82,.92,.16),"wood2")
+  if kind=="gate":
+   box("gate_wall_left",(-2.2,1.35,0),(.55,2.4,4.0),"stone")
+   box("gate_wall_right",(2.2,1.35,0),(.55,2.4,4.0),"stone")
+  if kind=="farm":
+   pass
+
  # Functional buildings receive distinct, readable construction language.
  if kind=="lumber":
   roof_tile_rows("mill_roof_tiles",0,2.42,0,3.9,2.9,6,9,"roof")
@@ -366,5 +407,6 @@ def build(kind):
 
  surface_detail(kind)
  scene.export(os.path.join(OUT,kind+".glb"))
-for k in ("citadel","lumber","farm","iron_mine","silver_mine","gold_mine","barracks"):
+BUILDINGS=("citadel","lumber","farm","iron_mine","silver_mine","gold_mine","barracks","cavalry","archery","siege_workshop","market","academy","commander_hall","spy_tower","hospital","military_camp","gate","clan_hall","food_store","wood_store","iron_store","silver_store","gold_store","weapon_forge","war_hall","tower","storehouse","well")
+for k in BUILDINGS:
  build(k);print("generated",k)
