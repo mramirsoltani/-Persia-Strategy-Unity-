@@ -350,6 +350,21 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 		for side in [-1, 1]:
 			for z in [-0.7, 0.7]:
 				_box(root, Vector3(side * footprint * 0.5, 1.7 * h, z), Vector3(0.3, 2.2 * h, 0.3), STONE_LIGHT, "RoyalPylon")
+	# Each individual level receives a readable construction signature.
+	# The number and spacing of parapet details changes from level to level.
+	if level >= 2:
+		var crenel_count := level
+		for detail_index in range(crenel_count):
+			var t := float(detail_index) / float(maxi(1, crenel_count - 1))
+			var x_pos := lerpf(-footprint * 0.48, footprint * 0.48, t)
+			var detail_height := 0.18 if level <= 6 else 0.26
+			var detail_color := WOOD_LIGHT if level <= 6 else (ADOBE.lightened(0.18) if level <= 8 else STONE_LIGHT)
+			_box(root, Vector3(x_pos, 1.9 * h + detail_height * 0.5, -footprint * 0.52), Vector3(0.12, detail_height, 0.12), detail_color, "LevelSignature")
+	if level >= 4:
+		var band_count := level - 3
+		for band_index in range(band_count):
+			var y := 0.35 + float(band_index) * 0.16
+			_box(root, Vector3(0, y, footprint * 0.51), Vector3(footprint * 0.82, 0.035, 0.035), _accent(level), "FacadeBand")
 
 func _tier_material(level: int) -> Color:
 	if level <= 3: return WOOD
