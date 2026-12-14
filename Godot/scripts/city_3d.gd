@@ -722,8 +722,9 @@ func _make_wall_ring() -> void:
 func _make_persian_outer_districts() -> void:
 	for x in [-28.0,-14.0]:
 		_box(self, Vector3(x,0.5,0), Vector3(0.32,1.0,31.0), STONE, "OuterDistrictWall")
-	for z in [12.0,28.0]:
-		_box(self, Vector3(4,0.5,z), Vector3(37.0,1.0,0.32), STONE, "WorkshopDistrictWall")
+	_box(self, Vector3(-6.0,0.5,12.0), Vector3(17.0,1.0,0.32), STONE, "WorkshopDistrictWall")
+	_box(self, Vector3(15.0,0.5,12.0), Vector3(15.0,1.0,0.32), STONE, "WorkshopDistrictWall")
+	_box(self, Vector3(4,0.5,28.0), Vector3(37.0,1.0,0.32), STONE, "WorkshopDistrictWall")
 	_box(self, Vector3(-28.2,0.22,3.0), Vector3(0.42,0.12,24.0), Color("#397d89"), "IrrigationCanal")
 	for row in range(5):
 		_box(self, Vector3(-22.8,0.20,-8.0+float(row)*4.0), Vector3(8.0,0.18,1.15), Color("#8c754c"), "FarmRidge")
@@ -863,7 +864,7 @@ func _building_allowed_at_plot(kind: String, plot: Vector3) -> bool:
 		return kind in ["lumber","farm","gold_mine","silver_mine","iron_mine","well"]
 	if plot.z > 12.0:
 		return kind in ["siege_workshop","weapon_forge","barracks","cavalry","archery","market"]
-	return not kind in ["lumber","farm","gold_mine","silver_mine","iron_mine","well","siege_workshop"]
+	return not (kind in ["lumber","farm","gold_mine","silver_mine","iron_mine","well","siege_workshop"])
 
 func _has_building_kind(kind: String) -> bool:
 	for building in buildings:
