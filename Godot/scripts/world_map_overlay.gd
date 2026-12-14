@@ -1,5 +1,5 @@
 extends CanvasLayer
-signal action_requested(target_type: String, target_id: String)
+signal action_requested(target_type: String, target_id: String, action: String)
 
 var selected_type := ""
 var selected_id := ""
