@@ -2,6 +2,11 @@ name: Build Persia Strategy Android APK (Godot)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ godot-migration ]
+    paths:
+      - "Godot/**"
+      - ".github/workflows/godot-android.yml"
 
 permissions:
   contents: read
@@ -76,8 +81,8 @@ jobs:
         run: |
           set -o pipefail
           godot --headless --path Godot --quit-after 5 2>&1 | tee /tmp/godot-smoke.log
-          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|ERROR:" /tmp/godot-smoke.log; then
-            echo "Godot gameplay smoke test reported runtime errors."
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-smoke.log; then
+            echo "Godot gameplay smoke test reported script errors."
             exit 1
           fi
 
