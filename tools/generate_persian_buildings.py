@@ -39,6 +39,73 @@ def arch(n,x,y,z,w,h,d,c):
   a=math.pi*i/8;m=trimesh.creation.box(extents=(.17,.17,d));m.apply_transform(trimesh.transformations.rotation_matrix(-a,[0,0,1]));m.apply_translation([x+math.cos(a)*r,spring+math.sin(a)*h*.48,z]);add(m,n+"_stone"+str(i),c)
 def foundation(n):
  box(n+"_foot",(0,.16,0),(5.5,.32,5),"dark");box(n+"_plinth",(0,.39,0),(5.15,.16,4.7),"cream")
+
+def surface_detail(kind):
+ """Add original geometry-rich Persian craftsmanship details to the generated meshes."""
+ # Repeated carved stone courses and corner quoins make facades read as masonry.
+ if kind in ("citadel","barracks","farm","lumber"):
+  for y in (.58,.78,1.02):
+   box(kind+"_masonry_course",(0,y,1.79 if kind=="citadel" else 1.31),(3.25,.055,.075),"light")
+  for x in (-1.62,1.62):
+   box(kind+"_corner_quoin",(x,1.28,1.36),(.19,1.65,.18),"cream")
+  # Deep-set windows with a shadow reveal, sill and lintel.
+  for x in (-1.12,1.12):
+   box(kind+"_window_shadow",(x,1.72,1.38),(.48,.72,.10),"dark")
+   box(kind+"_window_inner",(x,1.72,1.445),(.28,.49,.045),"turq")
+   box(kind+"_window_sill",(x,1.34,1.48),(.62,.11,.18),"light")
+   box(kind+"_window_lintel",(x,2.10,1.48),(.62,.12,.18),"gold")
+ # Individually modeled roof tiles add rhythm and real edge thickness.
+ if kind in ("citadel","lumber","farm","barracks"):
+  roof_z = 0.0
+  roof_y = 2.92 if kind=="citadel" else 2.46
+  width = 3.55 if kind=="citadel" else 3.72
+  for row in range(5):
+   z=-1.28+row*.58
+   for col in range(7):
+    x=-1.5+col*.5
+    tile=box(kind+"_roof_tile_%d_%d"%(row,col),(x,roof_y-row*.045,z),(.46,.10,.53),"roof")
+    tile.apply_translation([0,0,0])
+  box(kind+"_roof_ridge",(0,roof_y+.12,0),(.24,.18,3.2),"turq")
+ # Carved column capitals and bases, repeated on the main public facade.
+ if kind in ("citadel","barracks"):
+  for x in (-1.48,-.5,.5,1.48):
+   cyl(kind+"_column_base",(x,.58,1.62),.23,.18,"gold",12)
+   cyl(kind+"_engaged_column",(x,1.38,1.62),.13,1.42,"cream",12)
+   cyl(kind+"_column_cap",(x,2.13,1.62),.25,.18,"turq",12)
+ # Mining structures receive a readable timber portal, rails and mineral clusters.
+ if kind.endswith("_mine"):
+  for x in (-.88,.88):
+   box(kind+"_portal_post",(x,.92,1.22),(.19,1.95,.22),"wood")
+   box(kind+"_post_iron_band",(x,.5,1.34),(.24,.12,.26),"iron")
+  box(kind+"_portal_lintel",(0,1.88,1.22),(2.0,.22,.24),"wood2")
+  for i in range(5):
+   box(kind+"_rail",(0,.22+i*.015,1.8+i*.32),(1.85,.08,.09),"iron")
+  for i in range(7):
+   x=-1.35+(i%4)*.82
+   z=1.5+(i//4)*.58
+   ball(kind+"_ore_cluster_"+str(i),(x,.62,z),(.22,.24,.2),"gold" if kind=="gold_mine" else ("silver" if kind=="silver_mine" else "iron"))
+ # Small craft props add scale and story to production buildings.
+ if kind=="lumber":
+  for x in (-1.25,1.25):
+   box("mill_brace_"+str(x),(x,1.22,1.38),(.12,.95,.12),"wood2")
+  cyl("mill_drive_wheel",(1.95,1.05,-.2),.72,.16,"wood2",20)
+  cyl("mill_drive_hub",(1.95,1.05,-.2),.2,.2,"gold",16)
+ if kind=="farm":
+  for row in range(4):
+   z=-2.18+row*.82
+   for col in range(9):
+    x=-1.95+col*.48
+    box("furrow_edge_%d_%d"%(row,col),(x,.34,z),(.045,.12,.56),"wood")
+ if kind=="citadel":
+  # Recessed turquoise tile panels, gold rosettes and crenellated parapets.
+  for x in (-1.25,-.65,0,.65,1.25):
+   box("muqarnas_panel_shadow",(x,2.55,1.94),(.42,.48,.08),"dark")
+   box("muqarnas_panel_tile",(x,2.55,2.00),(.28,.32,.045),"turq2")
+  for x in (-1.8,1.8):
+   for z in (-1.4,1.4):
+    for n in range(6):
+     box("tower_merlon_detail",(x,4.35,z-0.7+n*.28),(.26,.35,.24),"light")
+
 def build(kind):
  global scene
  scene=trimesh.Scene();foundation(kind)
@@ -135,6 +202,7 @@ def build(kind):
   for x in (-2.15,2.15):
    box("rack",(x,.9,.8),(.14,1.5,.14),"wood")
    for j in range(3):box("spear",(x-.18+j*.18,1.65,.8),(.035,1.5,.035),"wood2");cone("spear_tip",(x-.18+j*.18,2.42,.8),.09,.2,"silver",8)
+ surface_detail(kind)
  scene.export(os.path.join(OUT,kind+".glb"))
 for k in ("citadel","lumber","farm","iron_mine","silver_mine","gold_mine","barracks"):
  build(k);print("generated",k)
