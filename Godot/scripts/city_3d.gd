@@ -42,6 +42,7 @@ var drag_last := Vector2.ZERO
 var elapsed := 0.0
 var resource_label: Label
 var status_label: Label
+var world_map_overlay: CanvasLayer
 var build_slot_positions: Array[Vector3] = []
 var slot_markers: Array[Node3D] = []
 var selected_plot := Vector3.ZERO
@@ -182,6 +183,10 @@ func _build_hud() -> void:
 	resource_label = Label.new()
 	resource_label.add_theme_font_size_override("font_size", 15)
 	row.add_child(resource_label)
+	var map_button := Button.new()
+	map_button.text = "نقشه جهان"
+	map_button.pressed.connect(_open_world_map)
+	row.add_child(map_button)
 	status_label = Label.new()
 	status_label.text = "زمین را بکشید. جای خالی را لمس کنید."
 	status_label.anchor_top = 0.9
@@ -189,6 +194,17 @@ func _build_hud() -> void:
 	status_label.anchor_left = 0.02
 	status_label.anchor_right = 0.98
 	root.add_child(status_label)
+	world_map_overlay = preload("res://scripts/world_map_overlay.gd").new()
+	world_map_overlay.action_requested.connect(_on_world_map_action)
+	add_child(world_map_overlay)
+
+func _open_world_map() -> void:
+	if world_map_overlay:
+		world_map_overlay.show_map()
+
+func _on_world_map_action(target_type: String, target_id: String, action: String) -> void:
+	var action_name := "حمله" if action == "attack" else ("رالی" if action == "rally" else "جاسوسی")
+	status_label.text = "%s برای %s انتخاب شد؛ اجرای مأموریت پس از اتصال سرور فعال می‌شود." % [action_name, target_id]
 
 func _setup_build_slots() -> void:
 	var slots := [
