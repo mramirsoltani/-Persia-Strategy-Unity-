@@ -36,6 +36,34 @@ def test_purchase_open_and_idempotency():
  c=client.post('/v1/inventory/open',json={'item_code':'wood_crate'},headers=h)
  assert c.status_code==200 and c.json()['state']['resources']['wood']==500
 
+def test_market_and_inventory_idempotency_keys_cannot_be_reused_for_other_actions():
+ h=account()
+ h['Idempotency-Key']='reuse-buy-key'
+ bought=client.post('/v1/market/buy',json={'item_code':'wood_crate'},headers=h)
+ assert bought.status_code==200
+ different_item=client.post('/v1/market/buy',json={'item_code':'stone_crate'},headers=h)
+ wrong_action=client.post('/v1/inventory/open',json={'item_code':'wood_crate'},headers=h)
+ assert different_item.status_code==409
+ assert wrong_action.status_code==409
+ state=client.get('/v1/player/state',headers=h).json()
+ assert state['resources']['coins']==410
+ assert state['inventory']['wood_crate']==1
+
+def test_inventory_idempotency_key_cannot_open_a_different_bundle():
+ h=account()
+ for code,key in [('wood_crate','buy-wood-for-idem'),('stone_crate','buy-stone-for-idem')]:
+  h['Idempotency-Key']=key
+  assert client.post('/v1/market/buy',json={'item_code':code},headers=h).status_code==200
+ h['Idempotency-Key']='open-one-bundle-only'
+ first=client.post('/v1/inventory/open',json={'item_code':'wood_crate'},headers=h)
+ retry=client.post('/v1/inventory/open',json={'item_code':'stone_crate'},headers=h)
+ assert first.status_code==200
+ assert retry.status_code==409
+ state=client.get('/v1/player/state',headers=h).json()
+ assert state['resources']['wood']==500
+ assert state['resources']['stone']==0
+ assert state['inventory']['stone_crate']==1
+
 def test_manual_gold_card_claim_is_one_card_and_uses_rolling_24_hours():
  h=account()
  before=client.get('/v1/player/state',headers=h).json()
