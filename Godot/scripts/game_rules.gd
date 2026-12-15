@@ -27,6 +27,8 @@ const VIP_LEGION_NUMBER: int = 5
 
 const GOLD_MINE_BASE_DAILY_COINS: int = 30
 const GOLD_MINE_DAILY_INCREASE_PER_LEVEL: int = 35
+## Cost for each transition: level 1->2 through level 15->16.
+const GOLD_MINE_UPGRADE_CRYSTAL_COSTS: Array[int] = [15, 35, 50, 70, 90, 120, 150, 170, 200, 220, 240, 260, 300, 310, 320]
 const GOLD_MINES_IN_CITY: int = 5
 
 const RESOURCE_BUNDLE_STEPS: Array[int] = [1000, 10000, 100000, 500000, 1500000]
@@ -96,6 +98,12 @@ static func daily_vip_reward_points() -> int:
 ## Daily output for one mine. Level 1 = 30; each additional level adds 35.
 static func gold_mine_daily_coins(level: int) -> int:
 	return GOLD_MINE_BASE_DAILY_COINS + maxi(0, level - 1) * GOLD_MINE_DAILY_INCREASE_PER_LEVEL
+
+## Crystal cost to upgrade a mine from its current level to the next level.
+static func gold_mine_upgrade_crystal_cost(current_level: int) -> int:
+	if current_level < 1 or current_level > GOLD_MINE_UPGRADE_CRYSTAL_COSTS.size():
+		return -1
+	return GOLD_MINE_UPGRADE_CRYSTAL_COSTS[current_level - 1]
 
 ## Total daily output across the five separate gold mines.
 static func all_gold_mines_daily_coins(levels: Array[int]) -> int:
