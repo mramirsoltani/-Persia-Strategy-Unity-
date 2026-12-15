@@ -611,3 +611,34 @@ def test_city_layout_rejects_duplicate_or_invalid_gold_mine_slots():
  buildings += [{"kind":"gold_mine","slot":1,"level":1,"position":[i,0,0]} for i in range(5)]
  response=client.put('/v1/city/layout',headers=h,json={"buildings":buildings})
  assert response.status_code==422
+
+
+
+def test_gold_mine_upgrade_rejects_incomplete_city_snapshot_without_charging():
+ h=account()
+ payload={"buildings":[
+  {"kind":"citadel","level":1,"position":[0,0,0]},
+  *[{"kind":"gold_mine","slot":slot,"level":1,"position":[slot*3,0,0]} for slot in range(1,6)]
+ ]}
+ assert client.put('/v1/city/layout',headers=h,json=payload).status_code==200
+ from backend.main import Player,GoldMine
+ db=SessionLocal()
+ try:
+  player_id=client.get('/v1/player/state',headers=h).json()['player_id']
+  player=db.get(Player,player_id)
+  player.crystals=15
+  player.city_layout=[entry for entry in player.city_layout if not (entry.get("kind")=="gold_mine" and entry.get("slot")==1)]
+  db.commit()
+ finally:
+  db.close()
+ h['Idempotency-Key']='mine-upgrade-missing-layout-slot'
+ response=client.post('/v1/gold-mines/1/upgrade',headers=h)
+ assert response.status_code==409
+ db=SessionLocal()
+ try:
+  player=db.get(Player,player_id)
+  mine=db.scalar(select(GoldMine).where(GoldMine.player_id==player_id,GoldMine.slot==1))
+  assert player.crystals==15
+  assert mine.level==1
+ finally:
+  db.close()
