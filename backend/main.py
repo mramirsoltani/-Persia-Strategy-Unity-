@@ -438,12 +438,20 @@ def validate_city_layout(buildings:list[dict[str,Any]])->list[dict[str,Any]]:
  normalized=[]
  citadels=0
  gold_mines=0
+ gold_mine_slots:set[int]=set()
  for index,entry in enumerate(buildings):
-  if not isinstance(entry,dict) or set(entry)!={"kind","level","position"}:
+  if not isinstance(entry,dict) or not {"kind","level","position"}.issubset(entry) or set(entry)-{"kind","level","position","slot"}:
    raise HTTPException(422,f"Invalid city building entry at index {index}")
   kind=entry.get("kind")
   level=entry.get("level")
   position=entry.get("position")
+  slot=entry.get("slot")
+  if kind=="gold_mine":
+   if slot is not None and (isinstance(slot,bool) or not isinstance(slot,int) or slot<1 or slot>GOLD_MINE_COUNT or slot in gold_mine_slots):
+    raise HTTPException(422,f"Invalid or duplicate gold mine slot at index {index}")
+   if slot is not None: gold_mine_slots.add(slot)
+  elif slot is not None:
+   raise HTTPException(422,f"Only gold mines may define a slot at index {index}")
   if not isinstance(kind,str) or kind not in CITY_BUILDING_KINDS:
    raise HTTPException(422,f"Unsupported city building kind at index {index}")
   if isinstance(level,bool) or not isinstance(level,int):
@@ -463,11 +471,20 @@ def validate_city_layout(buildings:list[dict[str,Any]])->list[dict[str,Any]]:
    coords.append(float(value))
   if kind=="citadel": citadels+=1
   if kind=="gold_mine": gold_mines+=1
-  normalized.append({"kind":kind,"level":level,"position":coords})
+  normalized_entry={"kind":kind,"level":level,"position":coords}
+  if kind=="gold_mine":
+   assigned_slot=slot
+   if assigned_slot is None:
+    assigned_slot=next(candidate for candidate in range(1,GOLD_MINE_COUNT+1) if candidate not in gold_mine_slots)
+    gold_mine_slots.add(assigned_slot)
+   normalized_entry["slot"]=assigned_slot
+  normalized.append(normalized_entry)
  if citadels!=1:
   raise HTTPException(422,"City layout must contain exactly one citadel")
  if gold_mines>GOLD_MINE_COUNT:
   raise HTTPException(422,"City layout cannot contain more than five gold mines")
+ if gold_mines==GOLD_MINE_COUNT and gold_mine_slots!={1,2,3,4,5}:
+  raise HTTPException(422,"Five gold mines must use unique slots 1 through 5")
  return normalized
 
 
@@ -677,9 +694,14 @@ def upgrade_gold_mine(slot:int,key:str=Header(alias="Idempotency-Key"),p:Player=
   mine.level+=1
   # Keep the presentation snapshot aligned with the authoritative GoldMine row.
   updated_layout=[dict(entry) for entry in (p.city_layout or [])]
-  gold_mine_indices=[index for index,entry in enumerate(updated_layout) if entry.get("kind")=="gold_mine"]
-  if len(gold_mine_indices)==GOLD_MINE_COUNT:
-   updated_layout[gold_mine_indices[slot-1]]["level"]=mine.level
+  matching_mines=[entry for entry in updated_layout if entry.get("kind")=="gold_mine"]
+  # Legacy layouts receive deterministic slots once; all new layouts persist explicit slots.
+  for legacy_slot,entry in enumerate(matching_mines, start=1):
+   if "slot" not in entry:
+    entry["slot"]=legacy_slot
+  target=next((entry for entry in matching_mines if entry.get("slot")==slot),None)
+  if target is not None:
+   target["level"]=mine.level
    p.city_layout=updated_layout
   result={"ok":True,"slot":mine.slot,"level":mine.level,"crystals_spent":cost,"crystals_remaining":p.crystals,"old_level_production":production["coins_awarded"],"daily_coins":gold_mine_daily_rate(mine.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(mine.level),"state":state(db,p)}
   db.add(Operation(player_id=p.id,key=key,kind="gold_mine_upgrade",result=result))
