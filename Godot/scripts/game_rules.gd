@@ -107,12 +107,15 @@ const BUILDING_VISUAL_ERAS: Array[Dictionary] = [
 	{"from": 14, "to": 18, "material": "grand_stone"},
 ]
 
-static func base_workers_for_castle_level(castle_level: int) -> int:
+static func free_workers_for_castle_level(castle_level: int) -> int:
 	var level: int = clampi(castle_level, 1, MAX_CASTLE_LEVEL)
 	return int(WORKER_BASE_BY_CASTLE_LEVEL[level])
 
+static func base_workers_for_castle_level(castle_level: int) -> int:
+	return mini(40, free_workers_for_castle_level(castle_level))
+
 static func total_workers_for_castle_level(castle_level: int, bonus_workers: int = 0) -> int:
-	return base_workers_for_castle_level(castle_level) + maxi(0, bonus_workers)
+	return free_workers_for_castle_level(castle_level) + maxi(0, bonus_workers)
 
 ## Each worker below/above the castle's neutral baseline changes build time by 2%.
 static func construction_time_multiplier(castle_level: int, assigned_workers: int) -> float:
