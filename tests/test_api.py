@@ -2,7 +2,7 @@ import os,sys
 from datetime import timedelta
 sys.path.insert(0,os.path.dirname(os.path.dirname(__file__)))
 from fastapi.testclient import TestClient
-from backend.main import app,GoldMine,SessionLocal,now,gold_mine_upgrade_crystal_cost
+from backend.main import app,GoldMine,LegionResearch,SessionLocal,now,gold_mine_upgrade_crystal_cost
 import uuid
 from sqlalchemy import select
 
@@ -178,3 +178,45 @@ def test_gold_mine_upgrade_rejects_level_above_maximum():
  state=client.get('/v1/player/state',headers=h).json()
  assert state['gold_mines'][0]['level']==16
  assert state['resources']['crystals']==1000
+
+
+def test_legion_capacity_starts_with_one_and_researches_unlock_at_castle_levels():
+ h=account()
+ state=client.get('/v1/player/state',headers=h).json()
+ assert state['legions']['base_legions']==1
+ assert state['legions']['max_active_legions']==1
+ assert [r['required_castle_level'] for r in state['legions']['researches']]==[5,18,24]
+ assert not any(r['available'] for r in state['legions']['researches'])
+ player_id=state['player_id']
+ from backend.main import Player
+ db=SessionLocal()
+ try:
+  player=db.get(Player,player_id)
+  player.castle_level=18
+  db.commit()
+ finally:
+  db.close()
+ state=client.get('/v1/player/state',headers=h).json()
+ assert [r['available'] for r in state['legions']['researches']]==[True,True,False]
+
+
+def test_legion_capacity_counts_only_completed_research_and_vip_eight():
+ h=account()
+ state=client.get('/v1/player/state',headers=h).json()
+ player_id=state['player_id']
+ from backend.main import Player
+ db=SessionLocal()
+ try:
+  player=db.get(Player,player_id)
+  player.castle_level=24
+  player.vip_level=8
+  researches=db.scalars(select(LegionResearch).where(LegionResearch.player_id==player_id)).all()
+  for row in researches:
+   row.completed=True
+  db.commit()
+ finally:
+  db.close()
+ state=client.get('/v1/player/state',headers=h).json()
+ assert state['legions']['vip_8_bonus_unlocked'] is True
+ assert state['legions']['max_active_legions']==5
+ assert all(r['completed'] for r in state['legions']['researches'])
