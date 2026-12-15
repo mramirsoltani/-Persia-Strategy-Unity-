@@ -43,10 +43,12 @@ def test_daily_login_vip_claim_is_once_per_server_day():
  assert first.status_code==200 and second.status_code==200
  assert first.json()['vip_points_awarded']==300
  assert first.json()['vip']['points']==300
+ assert first.json()['daily_login']['monthly_reward_step']==1
  assert second.json()==first.json()
  state=client.get('/v1/player/state',headers=h)
  assert state.status_code==200
  assert state.json()['vip']['points']==300
+ assert state.json()['daily_login']['monthly_reward_step']==1
 
 def test_five_gold_mines_accrue_offline_using_server_time():
  h=account()
@@ -265,3 +267,39 @@ def test_troop_research_state_has_three_independent_stats_for_four_classes():
  infantry=next(r for r in refreshed if r['troop_class']=='infantry')
  assert (infantry['attack_level'],infantry['defense_level'],infantry['hp_level'])==(2,1,3)
  assert all(r['attack_level']==0 for r in refreshed if r['troop_class']!='infantry')
+
+
+def test_monthly_login_track_advances_one_step_after_a_missed_day():
+ h=account()
+ state=client.get('/v1/player/state',headers=h).json()
+ from backend.main import Player
+ db=SessionLocal()
+ try:
+  player=db.get(Player,state['player_id'])
+  player.last_daily_login_date=(now()-timedelta(days=1)).date().isoformat()
+  player.monthly_login_step=7
+  db.commit()
+ finally:
+  db.close()
+ claim=client.post('/v1/player/daily-login',headers=h)
+ assert claim.status_code==200
+ assert claim.json()['daily_login']['monthly_reward_step']==8
+ refreshed=client.get('/v1/player/state',headers=h).json()
+ assert refreshed['daily_login']['monthly_reward_step']==8
+
+
+def test_monthly_login_track_wraps_after_step_thirty():
+ h=account()
+ state=client.get('/v1/player/state',headers=h).json()
+ from backend.main import Player
+ db=SessionLocal()
+ try:
+  player=db.get(Player,state['player_id'])
+  player.last_daily_login_date=(now()-timedelta(days=1)).date().isoformat()
+  player.monthly_login_step=30
+  db.commit()
+ finally:
+  db.close()
+ claim=client.post('/v1/player/daily-login',headers=h)
+ assert claim.status_code==200
+ assert claim.json()['daily_login']['monthly_reward_step']==1
