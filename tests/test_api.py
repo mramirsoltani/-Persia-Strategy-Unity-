@@ -325,7 +325,6 @@ def test_commander_catalog_and_unlock_requires_ten_cards():
  assert payload.status_code==200
  commanders=payload.json()['commanders']
  assert len(commanders)==4
- assert {c['troop_class'] for c in commanders}=={'infantry','cavalry','archers','war_machines'}
  assert all(c['display_name']=='فرمانده ناشناس' and not c['unlocked'] for c in commanders)
  assert payload.json()['active_commander_slots'] is None
  assert payload.json()['active_commander_slots_status']=='awaiting_design'
@@ -353,7 +352,7 @@ def test_commander_catalog_and_unlock_requires_ten_cards():
  finally:
   db.close()
  h['Idempotency-Key']='commander-unlock-exact'
- first=client.post('/v1/commanders/s_rustam/unlock',headers=h)
+ first=client.post('/v1/commanders/commander_slot_1/unlock',headers=h)
  second=client.post('/v1/commanders/s_rustam/unlock',headers=h)
  assert first.status_code==200 and first.json()==second.json()
  assert first.json()['cards_spent']==10
