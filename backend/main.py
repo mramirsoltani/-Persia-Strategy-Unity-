@@ -35,6 +35,7 @@ class Player(Base):
  vip_points:Mapped[int]=mapped_column(BigInteger,default=0)
  vip_level:Mapped[int]=mapped_column(Integer,default=0)
  last_daily_login_date:Mapped[str|None]=mapped_column(String(10),nullable=True)
+ last_free_gold_card_claim_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
  monthly_login_step:Mapped[int]=mapped_column(Integer,default=0)
  castle_level:Mapped[int]=mapped_column(Integer,default=1)
 
@@ -109,6 +110,7 @@ def ensure_player_columns()->None:
   "crystals":"BIGINT NOT NULL DEFAULT 0",
   "vip_level":"INTEGER NOT NULL DEFAULT 0",
   "last_daily_login_date":"VARCHAR(10)",
+  "last_free_gold_card_claim_at":"DATETIME",
   "monthly_login_step":"INTEGER NOT NULL DEFAULT 0",
   "castle_level":"INTEGER NOT NULL DEFAULT 1",
  }
@@ -297,7 +299,9 @@ def state(db,p):
  sh=p.shield_until
  if sh and sh.tzinfo is None: sh=sh.replace(tzinfo=timezone.utc)
  mines=ensure_gold_mines(db,p.id)
- return {"player_id":p.id,"resources":{"coins":p.coins,"crystals":p.crystals,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"legions":legion_state(db,p),"troop_research":troop_research_state(db,p),"commanders":commander_state(db,p),"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(m.level)} for m in mines],"server_time":now().isoformat()}
+ card_ready_at=(p.last_free_gold_card_claim_at.replace(tzinfo=timezone.utc) if p.last_free_gold_card_claim_at and p.last_free_gold_card_claim_at.tzinfo is None else p.last_free_gold_card_claim_at)
+ card_next=card_ready_at+timedelta(hours=24) if card_ready_at else None
+ return {"player_id":p.id,"daily_free_gold_card":{"available":card_next is None or card_next<=now(),"next_claim_at":card_next.isoformat() if card_next and card_next>now() else None},"resources":{"coins":p.coins,"crystals":p.crystals,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"legions":legion_state(db,p),"troop_research":troop_research_state(db,p),"commanders":commander_state(db,p),"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(m.level)} for m in mines],"server_time":now().isoformat()}
 def lock_player(db,uid):
  p=db.scalar(select(Player).where(Player.id==uid).with_for_update())
  if not p: raise HTTPException(404,"Player not found")
@@ -373,27 +377,37 @@ def claim_daily_login(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
   raise HTTPException(409,"Daily login claim conflict; retry")
 
 @app.post("/v1/events/daily-commander-cards/claim")
-def claim_daily_commander_cards(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
- # Daily event reward is server-dated and cannot be claimed more than once per UTC day.
- day_key=now().date().isoformat()
- operation_key=f"daily-commander-cards:{day_key}"
- old=prior(db,p.id,operation_key)
- if old: return old.result
+def claim_daily_commander_cards(key:str=Header(alias="Idempotency-Key"),p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
+ # Manual tap reward: one gold card per rolling 24-hour period, measured by server time.
+ old=prior(db,p.id,key)
+ if old:
+  if old.kind!="daily_commander_cards":
+   raise HTTPException(409,"Idempotency key was already used for a different operation")
+  return old.result
  try:
   p=lock_player(db,p.id)
-  old=prior(db,p.id,operation_key)
+  old=prior(db,p.id,key)
   if old:
    db.rollback()
+   if old.kind!="daily_commander_cards":
+    raise HTTPException(409,"Idempotency key was already used for a different operation")
    return old.result
-  rewards={"gold_commander_card":2,"silver_commander_card":5}
+  current=now()
+  last=p.last_free_gold_card_claim_at
+  if last and last.tzinfo is None: last=last.replace(tzinfo=timezone.utc)
+  next_claim=last+timedelta(hours=24) if last else None
+  if next_claim and current<next_claim:
+   raise HTTPException(429,detail={"message":"Free gold card is not ready yet","next_claim_at":next_claim.isoformat()})
+  rewards={"gold_commander_card":1,"silver_commander_card":5}
   for code,amount in rewards.items():
    row=db.scalar(select(Inventory).where(Inventory.player_id==p.id,Inventory.code==code))
    if not row:
     row=Inventory(player_id=p.id,code=code,qty=0)
     db.add(row)
    row.qty+=amount
-  result={"ok":True,"already_claimed":False,"server_date":day_key,"rewards":rewards,"inventory":inv_dict(db,p.id)}
-  db.add(Operation(player_id=p.id,key=operation_key,kind="daily_commander_cards",result=result))
+  p.last_free_gold_card_claim_at=current
+  result={"ok":True,"already_claimed":False,"claimed_at":current.isoformat(),"next_claim_at":(current+timedelta(hours=24)).isoformat(),"rewards":rewards,"inventory":inv_dict(db,p.id)}
+  db.add(Operation(player_id=p.id,key=key,kind="daily_commander_cards",result=result))
   db.commit()
   return result
  except HTTPException:
