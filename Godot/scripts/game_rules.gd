@@ -79,7 +79,6 @@ const TROOP_POWER_SHARE: Dictionary = {
 const MONSTER_VARIETY_COUNT: int = 30
 const CAMP_VARIETY_COUNT: int = 30
 const MONTHLY_THRONE_EVENT_DURATION_SECONDS: int = 10800
-const THRONE_EVENT_INTERVAL_DAYS: int = 30
 
 const BUILDING_VISUAL_ERAS: Array[Dictionary] = [
 	{"from": 1, "to": 3, "material": "raw_wood"},
