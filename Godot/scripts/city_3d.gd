@@ -2,7 +2,7 @@ extends Node3D
 ## Persia Strategy 3D city — restored compact build (Clash-of-Empires track)
 
 const SAVE_PATH := "user://persia_3d_city.json"
-const PersiaGameRules = preload("res://scripts/game_rules.gd")
+const RULES = preload("res://scripts/game_rules.gd")
 const BUILDING_COSTS := {
 	"lumber": {"name":"چوب‌بری", "wood":0, "stone":0},
 	"farm": {"name":"مزرعه غذا", "wood":80, "stone":25},
@@ -481,11 +481,11 @@ func _show_upgrade_menu(building: Node3D) -> void:
 	var kind := str(building.get_meta("kind", ""))
 	var level := int(building.get_meta("level", 1))
 	if kind == "gold_mine":
-		var daily_coins := PersiaGameRules.gold_mine_daily_coins(level)
+		var daily_coins := RULES.gold_mine_daily_coins(level)
 		if level >= 16:
 			status_label.text = "معدن طلا — سطح ۱۶ — تولید روزانه %d سکه؛ به بالاترین سطح رسیده است." % daily_coins
 		else:
-			var crystal_cost := PersiaGameRules.gold_mine_upgrade_crystal_cost(level)
+			var crystal_cost := RULES.gold_mine_upgrade_crystal_cost(level)
 			status_label.text = "معدن طلا — سطح %d — تولید روزانه %d سکه — هزینه ارتقا به سطح %d: %d کریستال. ارتقا پس از تأیید خرید درون‌برنامه‌ای فعال می‌شود." % [level, daily_coins, level + 1, crystal_cost]
 		return
 	if level >= 18:
