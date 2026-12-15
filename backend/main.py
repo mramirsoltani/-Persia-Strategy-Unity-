@@ -676,10 +676,11 @@ def upgrade_gold_mine(slot:int,key:str=Header(alias="Idempotency-Key"),p:Player=
   p.crystals-=cost
   mine.level+=1
   # Keep the presentation snapshot aligned with the authoritative GoldMine row.
-  gold_mine_entries=[entry for entry in (p.city_layout or []) if entry.get("kind")=="gold_mine"]
-  if len(gold_mine_entries)==GOLD_MINE_COUNT:
-   gold_mine_entries[slot-1]["level"]=mine.level
-   p.city_layout=list(p.city_layout)
+  updated_layout=[dict(entry) for entry in (p.city_layout or [])]
+  gold_mine_indices=[index for index,entry in enumerate(updated_layout) if entry.get("kind")=="gold_mine"]
+  if len(gold_mine_indices)==GOLD_MINE_COUNT:
+   updated_layout[gold_mine_indices[slot-1]]["level"]=mine.level
+   p.city_layout=updated_layout
   result={"ok":True,"slot":mine.slot,"level":mine.level,"crystals_spent":cost,"crystals_remaining":p.crystals,"old_level_production":production["coins_awarded"],"daily_coins":gold_mine_daily_rate(mine.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(mine.level),"state":state(db,p)}
   db.add(Operation(player_id=p.id,key=key,kind="gold_mine_upgrade",result=result))
   db.commit()
