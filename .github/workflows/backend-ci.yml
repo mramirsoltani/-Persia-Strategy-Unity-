@@ -1,7 +1,7 @@
 name: Persia Strategy Backend CI
 on:
   push:
-    branches: [godot-migration]
+    branches: [godot-migration, feature/core-game-rules]
     paths: ["backend/**", "requirements.txt", "Dockerfile", "tests/**", ".github/workflows/backend-ci.yml"]
   pull_request:
     branches: [godot-migration]
