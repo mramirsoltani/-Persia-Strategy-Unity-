@@ -133,10 +133,10 @@ MONTHLY_LOGIN_TRACK_LENGTH=30
 # Monthly reward contents are intentionally not invented; configure after the player supplies
 # the exact 30 rewards and quantities for the active month.
 COMMANDER_CATALOG=(
- ("s_infantry","infantry"),
- ("s_cavalry","cavalry"),
- ("s_archers","archers"),
- ("s_war_machines","war_machines"),
+ ("s_rustam","infantry","رستم"),
+ ("s_sorana","cavalry","سورنا"),
+ ("s_ariobarzan","archers","آریوبرزن"),
+ ("s_babak_khorramdin","war_machines","بابک خرمدین"),
 )
 COMMANDER_CARDS_TO_UNLOCK=10
 COMMANDER_STAR_CARD_COSTS=(20,30,40,50,60)
@@ -186,16 +186,16 @@ def troop_research_state(db:Session,p:Player)->list[dict[str,Any]]:
 def ensure_commanders(db:Session,player_id:str)->list[Commander]:
  rows=db.scalars(select(Commander).where(Commander.player_id==player_id).order_by(Commander.troop_class)).all()
  by_class={row.troop_class:row for row in rows}
- for commander_id,troop_class in COMMANDER_CATALOG:
+ for commander_id,troop_class,commander_name in COMMANDER_CATALOG:
   if troop_class not in by_class:
    row=Commander(player_id=player_id,commander_id=commander_id,troop_class=troop_class,rank="S",cards=0,unlocked=False,stars=0,feather_level=0)
    db.add(row); by_class[troop_class]=row
- return [by_class[troop_class] for _,troop_class in COMMANDER_CATALOG]
+ return [by_class[troop_class] for _,troop_class,_ in COMMANDER_CATALOG]
 
 def commander_state(db:Session,p:Player)->list[dict[str,Any]]:
  rows=ensure_commanders(db,p.id)
  return [{
-  "commander_id":row.commander_id,"troop_class":row.troop_class,"rank":row.rank,
+  "commander_id":row.commander_id,"commander_name":dict((commander_id,name) for commander_id,_,name in COMMANDER_CATALOG)[row.commander_id],\n  "troop_class":row.troop_class,"rank":row.rank,
   "cards":row.cards,"unlocked":row.unlocked,"stars":row.stars,
   "feather_level":row.feather_level,
   "next_star_card_cost":COMMANDER_STAR_CARD_COSTS[row.stars] if row.unlocked and row.stars<len(COMMANDER_STAR_CARD_COSTS) else None,
