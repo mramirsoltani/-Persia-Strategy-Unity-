@@ -326,9 +326,9 @@ def test_commander_catalog_and_unlock_requires_ten_cards():
  commanders=payload.json()['commanders']
  assert len(commanders)==4
  assert {c['troop_class'] for c in commanders}=={'infantry','cavalry','archers','war_machines'}
- assert {c['commander_name'] for c in commanders}=={'رستم','سورنا','آریوبرزن','بابک خرمدین'}
- assert {c['commander_name']:c['troop_class'] for c in commanders}=={'رستم':'infantry','سورنا':'cavalry','آریوبرزن':'archers','بابک خرمدین':'war_machines'}
- assert all(c['rank']=='S' and not c['unlocked'] for c in commanders)
+ assert all(c['display_name']=='فرمانده ناشناس' and not c['unlocked'] for c in commanders)
+ assert payload.json()['active_commander_slots'] is None
+ assert payload.json()['active_commander_slots_status']=='awaiting_design'
  assert all(c['identity_hidden'] is True for c in commanders)
  assert all(c['display_name']=='فرمانده ناشناس' for c in commanders)
  assert all(c['troop_class']=='unknown' and c['rank']=='unknown' for c in commanders)
