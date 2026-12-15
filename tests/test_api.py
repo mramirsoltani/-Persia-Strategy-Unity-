@@ -319,6 +319,7 @@ def test_commander_catalog_and_unlock_requires_ten_cards():
  assert all(c['display_name']=='فرمانده ناشناس' for c in commanders)
  assert all(c['troop_class']=='unknown' and c['rank']=='unknown' for c in commanders)
  assert all(c['portrait_key']=='commanders/unknown_silhouette' for c in commanders)
+ assert {c['commander_id'] for c in commanders}=={'commander_slot_1','commander_slot_2','commander_slot_3','commander_slot_4'}
  player_id=client.get('/v1/player/state',headers=h).json()['player_id']
  db=SessionLocal()
  try:
