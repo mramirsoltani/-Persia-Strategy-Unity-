@@ -689,19 +689,29 @@ def upgrade_gold_mine(slot:int,key:str=Header(alias="Idempotency-Key"),p:Player=
    raise HTTPException(400,"Gold mine is already at maximum level")
   if p.crystals<cost:
    raise HTTPException(400,"Not enough crystals")
+  # Validate the presentation snapshot before charging or settling production.
+  # Empty layouts are allowed for accounts that have not synced their city yet.
+  updated_layout=[dict(entry) for entry in (p.city_layout or [])]
+  matching_mines=[entry for entry in updated_layout if entry.get("kind")=="gold_mine"]
+  target=None
+  if updated_layout:
+   if len(matching_mines)!=GOLD_MINE_COUNT:
+    raise HTTPException(409,"City layout is missing one or more gold mines; sync the city before upgrading")
+   # One-time compatibility for the original schema, which had no explicit slot IDs.
+   if all("slot" not in entry for entry in matching_mines):
+    for legacy_slot,entry in enumerate(matching_mines, start=1):
+     entry["slot"]=legacy_slot
+   slots=[entry.get("slot") for entry in matching_mines]
+   if sorted(slots)!=list(range(1,GOLD_MINE_COUNT+1)):
+    raise HTTPException(409,"City gold-mine slots are inconsistent; sync the city before upgrading")
+   target=next((entry for entry in matching_mines if entry.get("slot")==slot),None)
+   if target is None:
+    raise HTTPException(409,"Requested gold mine is missing from the city layout")
   # Settle completed production at the old level before changing its rate.
   production=collect_gold_mine_production(db,p)
   # Keep the fractional production remainder; the next full day pays at the new level.
   p.crystals-=cost
   mine.level+=1
-  # Keep the presentation snapshot aligned with the authoritative GoldMine row.
-  updated_layout=[dict(entry) for entry in (p.city_layout or [])]
-  matching_mines=[entry for entry in updated_layout if entry.get("kind")=="gold_mine"]
-  # Legacy layouts receive deterministic slots once; all new layouts persist explicit slots.
-  for legacy_slot,entry in enumerate(matching_mines, start=1):
-   if "slot" not in entry:
-    entry["slot"]=legacy_slot
-  target=next((entry for entry in matching_mines if entry.get("slot")==slot),None)
   if target is not None:
    target["level"]=mine.level
    p.city_layout=updated_layout
