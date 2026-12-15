@@ -3,7 +3,7 @@ extends CanvasLayer
 signal action_requested(target_type: String, target_id: String, action: String)
 
 const TARGETS := [
-	{"type":"castle","id":"قلعه بازیکن ۱","detail":"سطح ۱۲ • قدرت دفاعی: نامشخص • سپر: بررسی سرور","point":Vector2(0.52,0.48),"level":12},
+	{"type":"castle","id":"قلعه بازیکن ۱","detail":"سطح ۱۲ • قدرت دفاعی: نامشخص • سپر: بررسی سرور","point":Vector2(0.48,0.34),"level":12},
 	{"type":"castle","id":"قلعه بازیکن ۲","detail":"سطح ۹ • قدرت دفاعی: نامشخص • سپر: بررسی سرور","point":Vector2(0.27,0.34),"level":9},
 	{"type":"castle","id":"قلعه بازیکن ۳","detail":"سطح ۱۵ • قدرت دفاعی: نامشخص • سپر: بررسی سرور","point":Vector2(0.78,0.26),"level":15},
 	{"type":"demon","id":"اردوگاه دیوهای کوهستان","detail":"دشمن محیطی • سطح تهدید: متوسط","point":Vector2(0.19,0.72),"level":6},
