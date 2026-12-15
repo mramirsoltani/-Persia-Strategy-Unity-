@@ -4,11 +4,11 @@ config_version=5
 [application]
 config/name="Persia Strategy"
 run/main_scene="res://scenes/main_3d.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+config/description="Persian 3D isometric strategy city prototype"
 
 [autoload]
 PersiaBackend="*res://scripts/backend_client.gd"
-config/features=PackedStringArray("4.3", "GL Compatibility")
-config/description="Persian 3D isometric strategy city prototype"
 
 [display]
 window/size/viewport_width=1280
