@@ -207,8 +207,8 @@ def commander_state(db:Session,p:Player)->list[dict[str,Any]]:
  rows=ensure_commanders(db,p.id)
  names={commander_id:name for commander_id,_,name in COMMANDER_CATALOG}
  return [{
-  # Locked heroes share one anonymous portrait and reveal no name, class, rank or unique portrait key.
-  "commander_id":row.commander_id,
+  # Locked heroes share one anonymous portrait and opaque public slot ID.
+  "commander_id":row.commander_id if row.unlocked else f"commander_slot_{index+1}",
   "display_name":names[row.commander_id] if row.unlocked else "فرمانده ناشناس",
   "identity_hidden":not row.unlocked,
   "portrait_key":f"commanders/{row.commander_id}" if row.unlocked else "commanders/unknown_silhouette",
@@ -218,7 +218,7 @@ def commander_state(db:Session,p:Player)->list[dict[str,Any]]:
   "feather_level":row.feather_level,
   "next_star_card_cost":COMMANDER_STAR_CARD_COSTS[row.stars] if row.unlocked and row.stars<len(COMMANDER_STAR_CARD_COSTS) else None,
   "next_feather_card_cost":FIRST_FEATHER_CARD_COST if row.unlocked and row.stars==5 and row.feather_level==0 else None,
- } for row in rows]
+ } for index,row in enumerate(rows)]
 def legion_state(db:Session,p:Player)->dict[str,Any]:
  researches=ensure_legion_researches(db,p.id)
  research_data=[]
@@ -389,7 +389,8 @@ def unlock_commander(commander_id:str,key:str=Header(alias="Idempotency-Key"),p:
    db.rollback()
    return old.result
   rows=ensure_commanders(db,p.id)
-  resolved_id=resolve_commander_id(commander_id)\n  commander=next((row for row in rows if row.commander_id==resolved_id),None)
+  resolved_id=resolve_commander_id(commander_id)
+  commander=next((row for row in rows if row.commander_id==resolved_id),None)
   if not commander: raise HTTPException(404,"Commander not found")
   if commander.unlocked: raise HTTPException(409,"Commander is already unlocked")
   if commander.cards<COMMANDER_CARDS_TO_UNLOCK: raise HTTPException(400,"Not enough commander cards")
