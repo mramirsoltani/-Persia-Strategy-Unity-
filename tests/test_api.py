@@ -139,6 +139,9 @@ def test_gold_mine_upgrade_preserves_partial_day_production_time():
  db=SessionLocal()
  try:
   mine=db.scalar(select(GoldMine).where(GoldMine.player_id==player_id,GoldMine.slot==1))
-  assert abs((mine.last_paid_at-started).total_seconds())<2
+  persisted=mine.last_paid_at
+  if persisted.tzinfo is None and started.tzinfo is not None:
+   started=started.replace(tzinfo=None)
+  assert abs((persisted-started).total_seconds())<2
  finally:
   db.close()
