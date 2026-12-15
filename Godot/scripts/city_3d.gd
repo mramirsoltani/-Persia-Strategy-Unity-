@@ -614,12 +614,18 @@ func _load_city() -> bool:
 		if resources.has(key):
 			set(key, maxi(0, int(resources[key])))
 	var restored := 0
+	var restored_gold_mines := 0
+	var restored_citadels := 0
 	for entry in saved_buildings:
 		if not (entry is Dictionary):
 			continue
 		var kind := str(entry.get("kind", ""))
 		var raw_position: Variant = entry.get("position", [])
 		if (kind != "citadel" and not BUILDING_COSTS.has(kind)) or not (raw_position is Array) or raw_position.size() != 3:
+			continue
+		if kind == "gold_mine" and restored_gold_mines >= 5:
+			continue
+		if kind == "citadel" and restored_citadels >= 1:
 			continue
 		var level := clampi(int(entry.get("level", 1)), 1, 16 if kind == "gold_mine" else 18)
 		var pos := Vector3(
@@ -629,6 +635,10 @@ func _load_city() -> bool:
 		)
 		_create_building(kind, pos, level)
 		restored += 1
+		if kind == "gold_mine":
+			restored_gold_mines += 1
+		elif kind == "citadel":
+			restored_citadels += 1
 	if restored == 0:
 		return false
 	_refresh_build_slots()
