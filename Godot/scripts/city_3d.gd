@@ -233,7 +233,7 @@ func _open_account_popup() -> void:
 	if account_popup == null:
 		account_popup = PopupPanel.new()
 		var panel := VBoxContainer.new()
-		panel.custom_minimum_size = Vector2(340, 210)
+		panel.custom_minimum_size = Vector2(340, 280)
 		panel.add_theme_constant_override("separation", 10)
 		account_popup.add_child(panel)
 		var heading := Label.new()
