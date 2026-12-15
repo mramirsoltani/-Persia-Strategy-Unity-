@@ -239,7 +239,10 @@ def login(body:Credentials,db:Session=Depends(db_dep)):
  return {"access_token":issue(p.id),"token_type":"bearer"}
 
 @app.get("/v1/player/state")
-def player_state(p:Player=Depends(player_dep),db:Session=Depends(db_dep)): return state(db,p)
+def player_state(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
+ payload=state(db,p)
+ db.commit()
+ return payload
 
 @app.post("/v1/player/daily-login")
 def claim_daily_login(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
