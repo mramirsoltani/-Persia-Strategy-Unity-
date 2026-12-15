@@ -867,42 +867,42 @@ func _load_city() -> bool:
 ## Online layout synchronization. Server layout wins after the first successful fetch;
 ## an empty new account receives the current local prototype layout once.
 func _current_city_layout() -> Array:
- var snapshot: Array = []
- for building in buildings:
-  if not is_instance_valid(building):
-   continue
-  var pos: Vector3 = building.position
-  snapshot.append({
-   "kind": str(building.get_meta("kind", "")),
-   "level": int(building.get_meta("level", 1)),
-   "position": [pos.x, pos.y, pos.z]
-  })
- return snapshot
+	var snapshot: Array = []
+	for building in buildings:
+		if not is_instance_valid(building):
+			continue
+		var pos: Vector3 = building.position
+		snapshot.append({
+			"kind": str(building.get_meta("kind", "")),
+			"level": int(building.get_meta("level", 1)),
+			"position": [pos.x, pos.y, pos.z]
+		})
+	return snapshot
 
 func _apply_server_city_layout(entries: Array) -> bool:
- if entries.is_empty() or entries.size() > MAX_SAVED_BUILDINGS:
-  return false
- for building in buildings:
-  if is_instance_valid(building):
-   building.queue_free()
- buildings.clear()
- for entry in entries:
-  if not (entry is Dictionary):
-   return false
-  var kind := str(entry.get("kind", ""))
-  var level := int(entry.get("level", 0))
-  var raw_position: Variant = entry.get("position", [])
-  if (kind != "citadel" and not BUILDING_COSTS.has(kind)) or not (raw_position is Array) or raw_position.size() != 3:
-   return false
-  var pos := Vector3(float(raw_position[0]), float(raw_position[1]), float(raw_position[2]))
-  _create_building(kind, pos, level)
- _refresh_build_slots()
- _save_city()
- return true
+	if entries.is_empty() or entries.size() > MAX_SAVED_BUILDINGS:
+		return false
+	for building in buildings:
+		if is_instance_valid(building):
+			building.queue_free()
+	buildings.clear()
+	for entry in entries:
+		if not (entry is Dictionary):
+			return false
+		var kind := str(entry.get("kind", ""))
+		var level := int(entry.get("level", 0))
+		var raw_position: Variant = entry.get("position", [])
+		if (kind != "citadel" and not BUILDING_COSTS.has(kind)) or not (raw_position is Array) or raw_position.size() != 3:
+			return false
+		var pos := Vector3(float(raw_position[0]), float(raw_position[1]), float(raw_position[2]))
+		_create_building(kind, pos, level)
+	_refresh_build_slots()
+	_save_city()
+	return true
 
 func _sync_city_layout_if_ready() -> void:
- if not city_sync_ready or not PersiaBackend.is_authenticated():
-  return
- if city_layout_save_request_id != 0 or PersiaBackend.is_request_in_progress():
-  return
- city_layout_save_request_id = PersiaBackend.save_city_layout(_current_city_layout())
+	if not city_sync_ready or not PersiaBackend.is_authenticated():
+		return
+	if city_layout_save_request_id != 0 or PersiaBackend.is_request_in_progress():
+		return
+	city_layout_save_request_id = PersiaBackend.save_city_layout(_current_city_layout())
