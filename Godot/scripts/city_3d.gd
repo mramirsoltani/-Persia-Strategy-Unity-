@@ -85,7 +85,7 @@ func _ready() -> void:
 
 func _preload_common_models() -> void:
 	# Warm cache for buildings used in the opening city (avoids hitch on first spawn)
-	for k in ["citadel", "barracks", "tower", "storehouse", "market", "gate", "lumber", "farm", "well", "iron_mine"]:
+	for k in ["citadel", "barracks", "tower", "storehouse", "market", "gate", "lumber", "farm", "well", "iron_mine", "silver_mine", "gold_mine"]:
 		_get_cached_model(k)
 
 func _process(delta: float) -> void:
@@ -244,6 +244,12 @@ func _spawn_initial_city() -> void:
 	_create_building("farm", Vector3(-20, 0, 2), 1)
 	_create_building("well", Vector3(-26, 0, 2), 1)
 	_create_building("iron_mine", Vector3(-26, 0, -5), 1)
+	# Five fixed gold-mine plots: each starts at level 1; production is server-authoritative.
+	_create_building("gold_mine", Vector3(-5, 0, -14), 1)
+	_create_building("gold_mine", Vector3(1, 0, -14), 1)
+	_create_building("gold_mine", Vector3(9, 0, -14), 1)
+	_create_building("gold_mine", Vector3(15, 0, -14), 1)
+	_create_building("gold_mine", Vector3(-5, 0, -8), 1)
 	for i in range(6):
 		soldiers.append(_make_soldier(Vector3(2.0 + float(i) * 0.45, 0, 1.0)))
 
@@ -423,12 +429,24 @@ func _try_select(screen_pos: Vector2) -> void:
 		var radius := 2.8 if str(building.get_meta("kind", "")) == "citadel" else 1.9
 		if Vector2(hit.x - building.position.x, hit.z - building.position.z).length() < radius:
 			selected_building = building
-			_show_upgrade_menu(building)
+			if str(building.get_meta("kind", "")) == "gold_mine":
+				var mine_level := int(building.get_meta("level", 1))
+				status_label.text = "معدن طلا — سطح %d — تولید روزانه %d سکه" % [mine_level, 30 + maxi(0, mine_level - 1) * 35]
+				_show_upgrade_menu(building)
+			else:
+				_show_upgrade_menu(building)
 			return
 	for pos in build_slot_positions:
 		if Vector2(hit.x - pos.x, hit.z - pos.z).length() < 2.0 and not _building_near(pos, 2.5):
 			_show_build_menu(pos)
 			return
+
+func _gold_mine_count() -> int:
+	var count := 0
+	for building in buildings:
+		if is_instance_valid(building) and str(building.get_meta("kind", "")) == "gold_mine":
+			count += 1
+	return count
 
 func _show_build_menu(pos: Vector3) -> void:
 	selected_plot = pos
@@ -436,6 +454,8 @@ func _show_build_menu(pos: Vector3) -> void:
 	var menu := PopupMenu.new()
 	var kinds: Array[String] = []
 	for kind in BUILDING_COSTS.keys():
+		if str(kind) == "gold_mine" and _gold_mine_count() >= 5:
+			continue
 		kinds.append(str(kind))
 		var data: Dictionary = BUILDING_COSTS[kind]
 		menu.add_item("%s  |  چوب %d، سنگ %d" % [data.name, data.wood, data.stone], kinds.size() - 1)
@@ -459,6 +479,10 @@ func _show_build_menu(pos: Vector3) -> void:
 func _show_upgrade_menu(building: Node3D) -> void:
 	var kind := str(building.get_meta("kind", ""))
 	var level := int(building.get_meta("level", 1))
+	if kind == "gold_mine":
+		var daily_coins := 30 + maxi(0, level - 1) * 35
+		status_label.text = "معدن طلا — سطح %d — تولید روزانه %d سکه؛ ارتقا فقط با کریستال خرید درون‌برنامه‌ای." % [level, daily_coins]
+		return
 	if level >= 18:
 		status_label.text = "این ساختمان به بالاترین سطح رسیده است."
 		return
