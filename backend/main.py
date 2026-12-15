@@ -198,14 +198,20 @@ def ensure_commanders(db:Session,player_id:str)->list[Commander]:
 
 def commander_state(db:Session,p:Player)->list[dict[str,Any]]:
  rows=ensure_commanders(db,p.id)
+ names={commander_id:name for commander_id,_,name in COMMANDER_CATALOG}
  return [{
-  "commander_id":row.commander_id,"commander_name":dict((commander_id,name) for commander_id,_,name in COMMANDER_CATALOG)[row.commander_id],\n  "troop_class":row.troop_class,"rank":row.rank,
+  # Locked heroes share one anonymous portrait and reveal no name, class, rank or unique portrait key.
+  "commander_id":row.commander_id,
+  "display_name":names[row.commander_id] if row.unlocked else "فرمانده ناشناس",
+  "identity_hidden":not row.unlocked,
+  "portrait_key":f"commanders/{row.commander_id}" if row.unlocked else "commanders/unknown_silhouette",
+  "troop_class":row.troop_class if row.unlocked else "unknown",
+  "rank":row.rank if row.unlocked else "unknown",
   "cards":row.cards,"unlocked":row.unlocked,"stars":row.stars,
   "feather_level":row.feather_level,
   "next_star_card_cost":COMMANDER_STAR_CARD_COSTS[row.stars] if row.unlocked and row.stars<len(COMMANDER_STAR_CARD_COSTS) else None,
   "next_feather_card_cost":FIRST_FEATHER_CARD_COST if row.unlocked and row.stars==5 and row.feather_level==0 else None,
  } for row in rows]
-
 def legion_state(db:Session,p:Player)->dict[str,Any]:
  researches=ensure_legion_researches(db,p.id)
  research_data=[]
