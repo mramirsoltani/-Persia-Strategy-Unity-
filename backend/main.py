@@ -199,7 +199,8 @@ def construction_time_multiplier(castle_level:int,assigned_workers:int)->float:
 def construction_duration_seconds(base_duration_seconds:int,castle_level:int,assigned_workers:int)->int:
  if isinstance(base_duration_seconds,bool) or base_duration_seconds<1:
   raise ValueError("base_duration_seconds must be a positive integer")
- adjusted=math.ceil(base_duration_seconds*construction_time_multiplier(castle_level,assigned_workers))
+ raw_duration=base_duration_seconds*construction_time_multiplier(castle_level,assigned_workers)
+ adjusted=math.ceil(raw_duration-1e-9)
  return max(MIN_CONSTRUCTION_TIME_SECONDS,adjusted)
 
 LEGION_RESEARCH_CASTLE_REQUIREMENTS={2:5,3:18,4:24}
