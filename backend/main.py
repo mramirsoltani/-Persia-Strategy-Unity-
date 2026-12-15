@@ -372,6 +372,37 @@ def claim_daily_login(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
   db.rollback()
   raise HTTPException(409,"Daily login claim conflict; retry")
 
+@app.post("/v1/events/daily-commander-cards/claim")
+def claim_daily_commander_cards(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
+ # Daily event reward is server-dated and cannot be claimed more than once per UTC day.
+ day_key=now().date().isoformat()
+ operation_key=f"daily-commander-cards:{day_key}"
+ old=prior(db,p.id,operation_key)
+ if old: return old.result
+ try:
+  p=lock_player(db,p.id)
+  old=prior(db,p.id,operation_key)
+  if old:
+   db.rollback()
+   return old.result
+  rewards={"gold_commander_card":2,"silver_commander_card":5}
+  for code,amount in rewards.items():
+   row=db.scalar(select(Inventory).where(Inventory.player_id==p.id,Inventory.code==code))
+   if not row:
+    row=Inventory(player_id=p.id,code=code,qty=0)
+    db.add(row)
+   row.qty+=amount
+  result={"ok":True,"already_claimed":False,"server_date":day_key,"rewards":rewards,"inventory":inv_dict(db,p.id)}
+  db.add(Operation(player_id=p.id,key=operation_key,kind="daily_commander_cards",result=result))
+  db.commit()
+  return result
+ except HTTPException:
+  db.rollback()
+  raise
+ except Exception:
+  db.rollback()
+  raise HTTPException(409,"Daily commander-card event claim conflict; retry")
+
 @app.get("/v1/commanders")
 def get_commanders(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
  payload={"commanders":commander_state(db,p),"active_commander_slots":5}
