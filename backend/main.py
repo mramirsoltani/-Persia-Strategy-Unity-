@@ -292,6 +292,7 @@ def claim_daily_login(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
   mine_production=collect_gold_mine_production(db,p)
   p.vip_points+=DAILY_LOGIN_VIP_POINTS
   p.last_daily_login_date=day_key
+  p.monthly_login_step=(p.monthly_login_step%MONTHLY_LOGIN_TRACK_LENGTH)+1
   result={"ok":True,"already_claimed":False,"vip_points_awarded":DAILY_LOGIN_VIP_POINTS,"vip":{"points":p.vip_points,"level":p.vip_level},"gold_mine_production":mine_production,"daily_login":{"monthly_reward_step":p.monthly_login_step,"monthly_reward_status":"awaiting_reward_table"},"server_date":day_key}
   db.add(Operation(player_id=p.id,key=operation_key,kind="daily_login",result=result))
   db.commit()
