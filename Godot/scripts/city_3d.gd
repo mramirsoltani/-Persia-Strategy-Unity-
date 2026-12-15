@@ -679,6 +679,9 @@ func _gold_mine_count() -> int:
 	return count
 
 func _show_build_menu(pos: Vector3) -> void:
+	if PersiaBackend.is_authenticated():
+		status_label.text = "ساخت آنلاین تا ثبت هزینه‌ها و API رسمی ساخت در سرور فعال نمی‌شود؛ منابع حساب شما دست‌نخورده می‌مانند."
+		return
 	selected_plot = pos
 	has_selected_plot = true
 	var menu := PopupMenu.new()
@@ -708,6 +711,9 @@ func _show_build_menu(pos: Vector3) -> void:
 	menu.popup_centered(Vector2i(520, min(620, 54 * kinds.size())))
 
 func _show_upgrade_menu(building: Node3D) -> void:
+	if PersiaBackend.is_authenticated() and str(building.get_meta("kind", "")) != "gold_mine":
+		status_label.text = "ارتقای آنلاین این ساختمان تا تعریف هزینه و زمان رسمی در سرور غیرفعال است."
+		return
 	var kind := str(building.get_meta("kind", ""))
 	var level := int(building.get_meta("level", 1))
 	if kind == "gold_mine":
