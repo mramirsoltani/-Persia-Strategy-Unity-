@@ -338,6 +338,9 @@ def test_commander_catalog_and_unlock_requires_ten_cards():
  assert first.json()['cards_spent']==10
  assert first.json()['commander']['unlocked'] is True
  assert first.json()['commander']['cards']==0
+ h['Idempotency-Key']='commander-unlock-exact'
+ reused_for_other=client.post('/v1/commanders/s_archers/unlock',headers=h)
+ assert reused_for_other.status_code==409
 
 
 def test_commander_star_costs_and_first_feather_cost():
