@@ -575,3 +575,39 @@ def test_authoritative_gold_mine_upgrade_updates_city_snapshot():
  layout=client.get('/v1/city/layout',headers=h).json()['buildings']
  mine=next(item for item in layout if item['kind']=='gold_mine')
  assert mine['level']==2
+
+
+def test_gold_mine_slot_identity_survives_layout_reordering():
+ h=account()
+ original=[
+  {"kind":"citadel","level":1,"position":[0,0,0]},
+  *[{"kind":"gold_mine","slot":slot,"level":1,"position":[slot*3,0,0]} for slot in range(1,6)]
+ ]
+ assert client.put('/v1/city/layout',headers=h,json={"buildings":original}).status_code==200
+ # Reorder the presentation list while keeping each mine's explicit server slot.
+ reordered=[original[0],original[3],original[5],original[1],original[4],original[2]]
+ saved=client.put('/v1/city/layout',headers=h,json={"buildings":reordered})
+ assert saved.status_code==200
+ from backend.main import Player
+ db=SessionLocal()
+ try:
+  player_id=client.get('/v1/player/state',headers=h).json()['player_id']
+  player=db.get(Player,player_id)
+  player.crystals=15
+  db.commit()
+ finally:
+  db.close()
+ h['Idempotency-Key']='mine-slot-identity-upgrade'
+ upgraded=client.post('/v1/gold-mines/1/upgrade',headers=h)
+ assert upgraded.status_code==200 and upgraded.json()['slot']==1
+ mines=[entry for entry in client.get('/v1/city/layout',headers=h).json()['buildings'] if entry['kind']=='gold_mine']
+ assert next(entry for entry in mines if entry['slot']==1)['level']==2
+ assert all(entry['level']==1 for entry in mines if entry['slot']!=1)
+
+
+def test_city_layout_rejects_duplicate_or_invalid_gold_mine_slots():
+ h=account()
+ buildings=[{"kind":"citadel","level":1,"position":[0,0,0]}]
+ buildings += [{"kind":"gold_mine","slot":1,"level":1,"position":[i,0,0]} for i in range(5)]
+ response=client.put('/v1/city/layout',headers=h,json={"buildings":buildings})
+ assert response.status_code==422
