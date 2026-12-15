@@ -190,6 +190,10 @@ def ensure_commanders(db:Session,player_id:str)->list[Commander]:
   if troop_class not in by_class:
    row=Commander(player_id=player_id,commander_id=commander_id,troop_class=troop_class,rank="S",cards=0,unlocked=False,stars=0,feather_level=0)
    db.add(row); by_class[troop_class]=row
+  else:
+   # Keep existing player progress while migrating placeholder IDs to named Iranian commanders.
+   by_class[troop_class].commander_id=commander_id
+   by_class[troop_class].rank="S"
  return [by_class[troop_class] for _,troop_class,_ in COMMANDER_CATALOG]
 
 def commander_state(db:Session,p:Player)->list[dict[str,Any]]:
