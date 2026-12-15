@@ -332,6 +332,9 @@ func _on_backend_request_completed(request_id: int, http_status: int, payload: V
 			status_label.text = "دریافت وضعیت بازیکن ناموفق بود؛ کد پاسخ: %d" % http_status
 			return
 		online_player_state = payload
+		var free_card: Dictionary = payload.get("daily_free_gold_card", {})
+		if cards_button:
+			cards_button.disabled = not bool(free_card.get("available", false))
 		var vip: Dictionary = payload.get("vip", {})
 		var resources: Dictionary = payload.get("resources", {})
 		status_label.text = "اطلاعات آنلاین دریافت شد | VIP %d | چوب %d | سنگ %d | سکه %d" % [
@@ -351,6 +354,8 @@ func _on_backend_request_completed(request_id: int, http_status: int, payload: V
 	if request_id == cards_request_id:
 		cards_request_id = 0
 		if http_status >= 200 and http_status < 300 and payload is Dictionary:
+			if cards_button:
+				cards_button.disabled = true
 			var rewards: Dictionary = payload.get("rewards", {})
 			status_label.text = "کارت روزانه دریافت شد: %d طلایی و %d نقره‌ای." % [
 				int(rewards.get("gold_commander_card", 0)),
