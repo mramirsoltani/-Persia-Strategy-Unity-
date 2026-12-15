@@ -77,6 +77,21 @@ func claim_daily_login() -> int:
 		return 0
 	return request_json(HTTPClient.METHOD_POST, "/v1/player/daily-login", {}, "daily-login-client")
 
+func get_city_layout() -> int:
+	if not is_authenticated():
+		request_failed.emit(0, "Sign in before requesting city layout.")
+		return 0
+	return request_json(HTTPClient.METHOD_GET, "/v1/city/layout")
+
+func save_city_layout(buildings: Array) -> int:
+	if not is_authenticated():
+		request_failed.emit(0, "Sign in before saving city layout.")
+		return 0
+	return request_json(HTTPClient.METHOD_PUT, "/v1/city/layout", {"buildings": buildings})
+
+func is_request_in_progress() -> bool:
+	return _active_request_id != 0
+
 func claim_free_commander_cards(idempotency_key: String) -> int:
 	if not is_authenticated():
 		request_failed.emit(0, "Sign in before claiming commander cards.")
@@ -96,7 +111,7 @@ func request_json(method: int, api_path: String, body: Dictionary = {}, idempote
 	if not api_path.begins_with(API_PREFIX + "/") or api_path.contains("://") or api_path.contains(".."):
 		request_failed.emit(0, "Only relative /v1 API paths are allowed.")
 		return 0
-	if method != HTTPClient.METHOD_GET and method != HTTPClient.METHOD_POST and method != HTTPClient.METHOD_PATCH and method != HTTPClient.METHOD_DELETE:
+	if method != HTTPClient.METHOD_GET and method != HTTPClient.METHOD_POST and method != HTTPClient.METHOD_PUT and method != HTTPClient.METHOD_PATCH and method != HTTPClient.METHOD_DELETE:
 		request_failed.emit(0, "Unsupported HTTP method.")
 		return 0
 
