@@ -487,7 +487,6 @@ def test_city_layout_rejects_unknown_kinds_invalid_levels_and_out_of_bounds_posi
   [{"kind":"citadel","level":36,"position":[0,0,0]}],
   [{"kind":"gold_mine","level":17,"position":[0,0,0]},{"kind":"citadel","level":1,"position":[0,0,0]}],
   [{"kind":"citadel","level":1,"position":[61,0,0]}],
-  [{"kind":"citadel","level":1,"position":[0,float('nan'),0]}],
   [{"kind":"citadel","level":1,"position":[0,0,0],"owner_id":"other"}],
  ]
  for buildings in cases:
@@ -504,3 +503,13 @@ def test_city_layout_cannot_change_server_owned_resources():
  assert response.status_code==200
  after=client.get('/v1/player/state',headers=h).json()['resources']
  assert after==before
+
+
+def test_city_layout_rejects_non_finite_coordinates_before_persistence():
+ from backend.main import validate_city_layout
+ from fastapi import HTTPException
+ try:
+  validate_city_layout([{"kind":"citadel","level":1,"position":[0,float("nan"),0]}])
+  assert False, "non-finite coordinates must be rejected"
+ except HTTPException as error:
+  assert error.status_code==422
