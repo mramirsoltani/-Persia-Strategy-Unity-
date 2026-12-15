@@ -329,7 +329,7 @@ def test_commander_catalog_and_unlock_requires_ten_cards():
  finally:
   db.close()
  h['Idempotency-Key']='commander-unlock-short'
- insufficient=client.post('/v1/commanders/s_rustam/unlock',headers=h)
+ insufficient=client.post('/v1/commanders/commander_slot_1/unlock',headers=h)
  assert insufficient.status_code==400
  db=SessionLocal()
  try:
