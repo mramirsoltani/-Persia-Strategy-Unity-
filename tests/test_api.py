@@ -642,3 +642,29 @@ def test_gold_mine_upgrade_rejects_incomplete_city_snapshot_without_charging():
   assert mine.level==1
  finally:
   db.close()
+
+
+
+def test_legacy_gold_mine_layout_migrates_slots_during_upgrade():
+ h=account()
+ payload={"buildings":[
+  {"kind":"citadel","level":1,"position":[0,0,0]},
+  *[{"kind":"gold_mine","level":1,"position":[slot*3,0,0]} for slot in range(1,6)]
+ ]}
+ assert client.put('/v1/city/layout',headers=h,json=payload).status_code==200
+ from backend.main import Player
+ db=SessionLocal()
+ try:
+  player_id=client.get('/v1/player/state',headers=h).json()['player_id']
+  player=db.get(Player,player_id)
+  player.crystals=15
+  player.city_layout=[{key:value for key,value in entry.items() if key!="slot"} for entry in player.city_layout]
+  db.commit()
+ finally:
+  db.close()
+ h['Idempotency-Key']='mine-upgrade-legacy-layout-migration'
+ upgraded=client.post('/v1/gold-mines/1/upgrade',headers=h)
+ assert upgraded.status_code==200 and upgraded.json()['level']==2
+ mines=[entry for entry in client.get('/v1/city/layout',headers=h).json()['buildings'] if entry['kind']=='gold_mine']
+ assert {entry['slot'] for entry in mines}=={1,2,3,4,5}
+ assert next(entry for entry in mines if entry['slot']==1)['level']==2
