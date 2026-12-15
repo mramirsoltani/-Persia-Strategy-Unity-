@@ -85,7 +85,7 @@ func _ready() -> void:
 	_setup_build_slots()
 	if not _load_city():
 		_spawn_initial_city()
-		_save_city()
+	_save_city()
 	tree_exiting.connect(_save_city)
 	_refresh_hud()
 	set_process(true)
@@ -641,5 +641,7 @@ func _load_city() -> bool:
 			restored_citadels += 1
 	if restored == 0:
 		return false
+	if restored_citadels == 0:
+		_create_building("citadel", Vector3(5, 0, -8), 1)
 	_refresh_build_slots()
 	return true
