@@ -52,6 +52,16 @@ var slot_markers: Array[Node3D] = []
 var selected_plot := Vector3.ZERO
 var has_selected_plot := false
 var selected_building: Node3D
+var account_popup: PopupPanel
+var account_email_input: LineEdit
+var account_password_input: LineEdit
+var account_button: Button
+var cards_button: Button
+var auth_request_id := 0
+var state_request_id := 0
+var daily_login_request_id := 0
+var cards_request_id := 0
+var online_player_state: Dictionary = {}
 ## GLB cache: kind -> PackedScene (loaded once)
 var _model_cache: Dictionary = {}
 const MODEL_DIR := "res://assets/models/"
@@ -78,6 +88,8 @@ const MODEL_ALIAS := {
 }
 
 func _ready() -> void:
+	PersiaBackend.request_completed.connect(_on_backend_request_completed)
+	PersiaBackend.request_failed.connect(_on_backend_request_failed)
 	_preload_common_models()
 	_build_world()
 	_build_camera()
@@ -192,6 +204,15 @@ func _build_hud() -> void:
 	resource_label = Label.new()
 	resource_label.add_theme_font_size_override("font_size", 15)
 	row.add_child(resource_label)
+	account_button = Button.new()
+	account_button.text = "ورود / ثبت‌نام"
+	account_button.pressed.connect(_open_account_popup)
+	row.add_child(account_button)
+	cards_button = Button.new()
+	cards_button.text = "کارت رایگان"
+	cards_button.pressed.connect(_claim_free_cards)
+	cards_button.disabled = true
+	row.add_child(cards_button)
 	var map_button := Button.new()
 	map_button.text = "نقشه جهان"
 	map_button.pressed.connect(_open_world_map)
@@ -206,6 +227,130 @@ func _build_hud() -> void:
 	world_map_overlay = preload("res://scripts/world_map_overlay.gd").new()
 	world_map_overlay.action_requested.connect(_on_world_map_action)
 	add_child(world_map_overlay)
+
+func _open_account_popup() -> void:
+	if account_popup == null:
+		account_popup = PopupPanel.new()
+		var panel := VBoxContainer.new()
+		panel.custom_minimum_size = Vector2(340, 210)
+		panel.add_theme_constant_override("separation", 10)
+		account_popup.add_child(panel)
+		var heading := Label.new()
+		heading.text = "حساب کاربری Persia Strategy"
+		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		panel.add_child(heading)
+		account_email_input = LineEdit.new()
+		account_email_input.placeholder_text = "ایمیل"
+		account_email_input.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
+		panel.add_child(account_email_input)
+		account_password_input = LineEdit.new()
+		account_password_input.placeholder_text = "رمز عبور (حداقل ۱۰ نویسه)"
+		account_password_input.secret = true
+		panel.add_child(account_password_input)
+		var actions := HBoxContainer.new()
+		panel.add_child(actions)
+		var login_button := Button.new()
+		login_button.text = "ورود"
+		login_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		login_button.pressed.connect(_submit_account_login)
+		actions.add_child(login_button)
+		var register_button := Button.new()
+		register_button.text = "ثبت‌نام"
+		register_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		register_button.pressed.connect(_submit_account_registration)
+		actions.add_child(register_button)
+		var hint := Label.new()
+		hint.text = "ارتباط امن نیازمند نشانی HTTPS سرور است."
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		panel.add_child(hint)
+	add_child(account_popup)
+	if not PersiaBackend.is_configured():
+		status_label.text = "نشانی سرور تنظیم نشده؛ PERSIA_API_BASE_URL را پیکربندی کنید."
+	account_popup.popup_centered(Vector2i(380, 250))
+
+func _submit_account_login() -> void:
+	if account_email_input == null or account_password_input == null:
+		return
+	auth_request_id = PersiaBackend.login(account_email_input.text, account_password_input.text)
+	if auth_request_id > 0:
+		status_label.text = "در حال ورود به حساب..."
+
+func _submit_account_registration() -> void:
+	if account_email_input == null or account_password_input == null:
+		return
+	auth_request_id = PersiaBackend.register_account(account_email_input.text, account_password_input.text)
+	if auth_request_id > 0:
+		status_label.text = "در حال ساخت حساب..."
+
+func _on_backend_request_completed(request_id: int, http_status: int, payload: Variant) -> void:
+	if request_id == auth_request_id:
+		auth_request_id = 0
+		if http_status < 200 or http_status >= 300:
+			status_label.text = "ورود/ثبت‌نام ناموفق بود؛ کد پاسخ: %d" % http_status
+			return
+		if account_password_input:
+			account_password_input.clear()
+		if account_popup:
+			account_popup.hide()
+		if account_button:
+			account_button.text = "حساب متصل"
+		if cards_button:
+			cards_button.disabled = false
+		status_label.text = "حساب متصل شد؛ در حال دریافت وضعیت بازیکن..."
+		state_request_id = PersiaBackend.refresh_player_state()
+		return
+	if request_id == state_request_id:
+		state_request_id = 0
+		if http_status < 200 or http_status >= 300 or not (payload is Dictionary):
+			status_label.text = "دریافت وضعیت بازیکن ناموفق بود؛ کد پاسخ: %d" % http_status
+			return
+		online_player_state = payload
+		var vip: Dictionary = payload.get("vip", {})
+		var resources: Dictionary = payload.get("resources", {})
+		status_label.text = "اطلاعات آنلاین دریافت شد | VIP %d | چوب %d | سنگ %d | سکه %d" % [
+			int(vip.get("level", 0)), int(resources.get("wood", 0)),
+			int(resources.get("stone", 0)), int(resources.get("coins", 0))
+		]
+		daily_login_request_id = PersiaBackend.claim_daily_login()
+		return
+	if request_id == daily_login_request_id:
+		daily_login_request_id = 0
+		if http_status >= 200 and http_status < 300 and payload is Dictionary:
+			var awarded := int(payload.get("vip_points_awarded", 0))
+			status_label.text += " | پاداش ورود امروز: %d امتیاز VIP" % awarded
+		else:
+			status_label.text = "وضعیت آنلاین دریافت شد؛ ثبت پاداش ورود انجام نشد (%d)." % http_status
+		return
+	if request_id == cards_request_id:
+		cards_request_id = 0
+		if http_status >= 200 and http_status < 300 and payload is Dictionary:
+			var rewards: Dictionary = payload.get("rewards", {})
+			status_label.text = "کارت روزانه دریافت شد: %d طلایی و %d نقره‌ای." % [
+				int(rewards.get("gold_commander_card", 0)),
+				int(rewards.get("silver_commander_card", 0))
+			]
+		else:
+			status_label.text = "کارت رایگان فعلاً قابل دریافت نیست؛ کد پاسخ: %d" % http_status
+
+func _on_backend_request_failed(request_id: int, reason: String) -> void:
+	if request_id == auth_request_id:
+		auth_request_id = 0
+	elif request_id == state_request_id:
+		state_request_id = 0
+	elif request_id == daily_login_request_id:
+		daily_login_request_id = 0
+	elif request_id == cards_request_id:
+		cards_request_id = 0
+	status_label.text = "ارتباط با سرور ناموفق بود: " + reason
+
+func _claim_free_cards() -> void:
+	if not PersiaBackend.is_authenticated():
+		status_label.text = "برای دریافت کارت رایگان ابتدا وارد حساب شوید."
+		return
+	var unique_key := "free-card-" + str(Time.get_unix_time_from_system()) + "-" + str(randi())
+	cards_request_id = PersiaBackend.claim_free_commander_cards(unique_key)
+	if cards_request_id > 0:
+		status_label.text = "در حال بررسی زمان دریافت کارت از سرور..."
 
 func _open_world_map() -> void:
 	if world_map_overlay:
