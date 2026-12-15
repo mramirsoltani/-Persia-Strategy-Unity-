@@ -56,6 +56,22 @@ class TroopResearch(Base):
  defense_level:Mapped[int]=mapped_column(Integer,default=0)
  hp_level:Mapped[int]=mapped_column(Integer,default=0)
 
+class Commander(Base):
+ __tablename__="commanders"
+ __table_args__=(
+  UniqueConstraint("player_id","commander_id",name="uq_commander_player_id"),
+  UniqueConstraint("player_id","troop_class",name="uq_commander_player_class"),
+ )
+ id:Mapped[int]=mapped_column(Integer,primary_key=True)
+ player_id:Mapped[str]=mapped_column(ForeignKey("players.id"),index=True)
+ commander_id:Mapped[str]=mapped_column(String(40))
+ troop_class:Mapped[str]=mapped_column(String(24))
+ rank:Mapped[str]=mapped_column(String(8),default="S")
+ cards:Mapped[int]=mapped_column(Integer,default=0)
+ unlocked:Mapped[bool]=mapped_column(default=False)
+ stars:Mapped[int]=mapped_column(Integer,default=0)
+ feather_level:Mapped[int]=mapped_column(Integer,default=0)
+
 class GoldMine(Base):
  __tablename__="gold_mines"
  __table_args__=(UniqueConstraint("player_id","slot",name="uq_gold_mine_player_slot"),)
@@ -115,6 +131,15 @@ GOLD_MINE_UPGRADE_CRYSTAL_COSTS=(15,35,50,70,90,120,150,170,200,220,240,260,300,
 MONTHLY_LOGIN_TRACK_LENGTH=30
 # Monthly reward contents are intentionally not invented; configure after the player supplies
 # the exact 30 rewards and quantities for the active month.
+COMMANDER_CATALOG=(
+ ("s_infantry","infantry"),
+ ("s_cavalry","cavalry"),
+ ("s_archers","archers"),
+ ("s_war_machines","war_machines"),
+)
+COMMANDER_CARDS_TO_UNLOCK=10
+COMMANDER_STAR_CARD_COSTS=(20,30,40,50,60)
+FIRST_FEATHER_CARD_COST=70
 
 class Credentials(BaseModel):
  email:EmailStr
@@ -156,6 +181,25 @@ def ensure_troop_researches(db:Session,player_id:str)->list[TroopResearch]:
 def troop_research_state(db:Session,p:Player)->list[dict[str,Any]]:
  rows=ensure_troop_researches(db,p.id)
  return [{"troop_class":row.troop_class,"attack_level":row.attack_level,"defense_level":row.defense_level,"hp_level":row.hp_level} for row in rows]
+
+def ensure_commanders(db:Session,player_id:str)->list[Commander]:
+ rows=db.scalars(select(Commander).where(Commander.player_id==player_id).order_by(Commander.troop_class)).all()
+ by_class={row.troop_class:row for row in rows}
+ for commander_id,troop_class in COMMANDER_CATALOG:
+  if troop_class not in by_class:
+   row=Commander(player_id=player_id,commander_id=commander_id,troop_class=troop_class,rank="S")
+   db.add(row); by_class[troop_class]=row
+ return [by_class[troop_class] for _,troop_class in COMMANDER_CATALOG]
+
+def commander_state(db:Session,p:Player)->list[dict[str,Any]]:
+ rows=ensure_commanders(db,p.id)
+ return [{
+  "commander_id":row.commander_id,"troop_class":row.troop_class,"rank":row.rank,
+  "cards":row.cards,"unlocked":row.unlocked,"stars":row.stars,
+  "feather_level":row.feather_level,
+  "next_star_card_cost":COMMANDER_STAR_CARD_COSTS[row.stars] if row.unlocked and row.stars<len(COMMANDER_STAR_CARD_COSTS) else None,
+  "next_feather_card_cost":FIRST_FEATHER_CARD_COST if row.unlocked and row.stars==5 and row.feather_level==0 else None,
+ } for row in rows]
 
 def legion_state(db:Session,p:Player)->dict[str,Any]:
  researches=ensure_legion_researches(db,p.id)
@@ -235,7 +279,7 @@ def state(db,p):
  sh=p.shield_until
  if sh and sh.tzinfo is None: sh=sh.replace(tzinfo=timezone.utc)
  mines=ensure_gold_mines(db,p.id)
- return {"player_id":p.id,"resources":{"coins":p.coins,"crystals":p.crystals,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"legions":legion_state(db,p),"troop_research":troop_research_state(db,p),"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(m.level)} for m in mines],"server_time":now().isoformat()}
+ return {"player_id":p.id,"resources":{"coins":p.coins,"crystals":p.crystals,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"legions":legion_state(db,p),"troop_research":troop_research_state(db,p),"commanders":commander_state(db,p),"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(m.level)} for m in mines],"server_time":now().isoformat()}
 def lock_player(db,uid):
  p=db.scalar(select(Player).where(Player.id==uid).with_for_update())
  if not p: raise HTTPException(404,"Player not found")
@@ -303,6 +347,105 @@ def claim_daily_login(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
  except Exception:
   db.rollback()
   raise HTTPException(409,"Daily login claim conflict; retry")
+
+@app.get("/v1/commanders")
+def get_commanders(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
+ payload={"commanders":commander_state(db,p),"active_commander_slots":5}
+ db.commit()
+ return payload
+
+@app.post("/v1/commanders/{commander_id}/unlock")
+def unlock_commander(commander_id:str,key:str=Header(alias="Idempotency-Key"),p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
+ old=prior(db,p.id,key)
+ if old:
+  if old.kind!="commander_unlock": raise HTTPException(409,"Idempotency key was already used for another operation")
+  return old.result
+ try:
+  p=lock_player(db,p.id)
+  old=prior(db,p.id,key)
+  if old:
+   db.rollback()
+   if old.kind!="commander_unlock": raise HTTPException(409,"Idempotency key was already used for another operation")
+   return old.result
+  rows=ensure_commanders(db,p.id)
+  commander=next((row for row in rows if row.commander_id==commander_id),None)
+  if not commander: raise HTTPException(404,"Commander not found")
+  if commander.unlocked: raise HTTPException(409,"Commander is already unlocked")
+  if commander.cards<COMMANDER_CARDS_TO_UNLOCK: raise HTTPException(400,"Not enough commander cards")
+  commander.cards-=COMMANDER_CARDS_TO_UNLOCK
+  commander.unlocked=True
+  result={"ok":True,"commander_id":commander.commander_id,"cards_spent":COMMANDER_CARDS_TO_UNLOCK,"commander":{"commander_id":commander.commander_id,"troop_class":commander.troop_class,"rank":commander.rank,"cards":commander.cards,"unlocked":commander.unlocked,"stars":commander.stars,"feather_level":commander.feather_level}}
+  db.add(Operation(player_id=p.id,key=key,kind="commander_unlock",result=result)); db.commit()
+  return result
+ except HTTPException:
+  db.rollback()
+  raise
+ except Exception:
+  db.rollback()
+  raise HTTPException(409,"Commander unlock conflict; retry with same idempotency key")
+
+@app.post("/v1/commanders/{commander_id}/upgrade-star")
+def upgrade_commander_star(commander_id:str,key:str=Header(alias="Idempotency-Key"),p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
+ old=prior(db,p.id,key)
+ if old:
+  if old.kind!="commander_star_upgrade": raise HTTPException(409,"Idempotency key was already used for another operation")
+  return old.result
+ try:
+  p=lock_player(db,p.id)
+  old=prior(db,p.id,key)
+  if old:
+   db.rollback()
+   if old.kind!="commander_star_upgrade": raise HTTPException(409,"Idempotency key was already used for another operation")
+   return old.result
+  rows=ensure_commanders(db,p.id)
+  commander=next((row for row in rows if row.commander_id==commander_id),None)
+  if not commander: raise HTTPException(404,"Commander not found")
+  if not commander.unlocked: raise HTTPException(400,"Commander must be unlocked first")
+  if commander.stars>=len(COMMANDER_STAR_CARD_COSTS): raise HTTPException(400,"Commander has reached five stars")
+  cost=COMMANDER_STAR_CARD_COSTS[commander.stars]
+  if commander.cards<cost: raise HTTPException(400,"Not enough commander cards")
+  commander.cards-=cost
+  commander.stars+=1
+  result={"ok":True,"commander_id":commander.commander_id,"stars":commander.stars,"cards_spent":cost,"cards_remaining":commander.cards}
+  db.add(Operation(player_id=p.id,key=key,kind="commander_star_upgrade",result=result)); db.commit()
+  return result
+ except HTTPException:
+  db.rollback()
+  raise
+ except Exception:
+  db.rollback()
+  raise HTTPException(409,"Commander star upgrade conflict; retry with same idempotency key")
+
+@app.post("/v1/commanders/{commander_id}/upgrade-feather")
+def upgrade_commander_feather(commander_id:str,key:str=Header(alias="Idempotency-Key"),p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
+ old=prior(db,p.id,key)
+ if old:
+  if old.kind!="commander_feather_upgrade": raise HTTPException(409,"Idempotency key was already used for another operation")
+  return old.result
+ try:
+  p=lock_player(db,p.id)
+  old=prior(db,p.id,key)
+  if old:
+   db.rollback()
+   if old.kind!="commander_feather_upgrade": raise HTTPException(409,"Idempotency key was already used for another operation")
+   return old.result
+  rows=ensure_commanders(db,p.id)
+  commander=next((row for row in rows if row.commander_id==commander_id),None)
+  if not commander: raise HTTPException(404,"Commander not found")
+  if not commander.unlocked or commander.stars<5: raise HTTPException(400,"Five stars are required before feather upgrades")
+  if commander.feather_level>=1: raise HTTPException(400,"Next feather cost has not been configured")
+  if commander.cards<FIRST_FEATHER_CARD_COST: raise HTTPException(400,"Not enough commander cards")
+  commander.cards-=FIRST_FEATHER_CARD_COST
+  commander.feather_level=1
+  result={"ok":True,"commander_id":commander.commander_id,"feather_level":1,"cards_spent":FIRST_FEATHER_CARD_COST,"cards_remaining":commander.cards,"next_feather_cost":"not_configured"}
+  db.add(Operation(player_id=p.id,key=key,kind="commander_feather_upgrade",result=result)); db.commit()
+  return result
+ except HTTPException:
+  db.rollback()
+  raise
+ except Exception:
+  db.rollback()
+  raise HTTPException(409,"Commander feather upgrade conflict; retry with same idempotency key")
 
 @app.get("/v1/market/catalog")
 def catalog(): return {"items":ITEMS}
