@@ -393,3 +393,23 @@ def test_commander_star_costs_and_first_feather_cost():
  h['Idempotency-Key']='commander-cavalry-feather-next'
  next_feather=client.post('/v1/commanders/s_cavalry/upgrade-feather',headers=h)
  assert next_feather.status_code==400
+
+
+def test_new_research_and_commander_records_have_explicit_zero_defaults():
+ h=account()
+ state=client.get('/v1/player/state',headers=h).json()
+ assert all(r['attack_level']==0 and r['defense_level']==0 and r['hp_level']==0 for r in state['troop_research'])
+ assert all(c['cards']==0 and c['unlocked'] is False and c['stars']==0 and c['feather_level']==0 for c in state['commanders'])
+
+
+def test_silver_commander_card_can_be_bought_for_350_coins():
+ h=account()
+ catalog=client.get('/v1/market/catalog').json()['items']
+ assert catalog['silver_commander_card']['price']==350
+ h['Idempotency-Key']='buy-silver-card-once'
+ first=client.post('/v1/market/buy',json={'item_code':'silver_commander_card'},headers=h)
+ second=client.post('/v1/market/buy',json={'item_code':'silver_commander_card'},headers=h)
+ assert first.status_code==200 and first.json()==second.json()
+ assert first.json()['quantity']==1
+ assert first.json()['state']['resources']['coins']==150
+ assert first.json()['state']['inventory']['silver_commander_card']==1
