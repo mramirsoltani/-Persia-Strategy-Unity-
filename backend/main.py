@@ -36,6 +36,15 @@ class Player(Base):
  vip_level:Mapped[int]=mapped_column(Integer,default=0)
  last_daily_login_date:Mapped[str|None]=mapped_column(String(10),nullable=True)
  monthly_login_step:Mapped[int]=mapped_column(Integer,default=0)
+ castle_level:Mapped[int]=mapped_column(Integer,default=1)
+
+class LegionResearch(Base):
+ __tablename__="legion_researches"
+ __table_args__=(UniqueConstraint("player_id","slot",name="uq_legion_research_player_slot"),)
+ id:Mapped[int]=mapped_column(Integer,primary_key=True)
+ player_id:Mapped[str]=mapped_column(ForeignKey("players.id"),index=True)
+ slot:Mapped[int]=mapped_column(Integer)
+ completed:Mapped[bool]=mapped_column(default=False)
 
 class GoldMine(Base):
  __tablename__="gold_mines"
@@ -75,6 +84,7 @@ def ensure_player_columns()->None:
   "vip_level":"INTEGER NOT NULL DEFAULT 0",
   "last_daily_login_date":"VARCHAR(10)",
   "monthly_login_step":"INTEGER NOT NULL DEFAULT 0",
+  "castle_level":"INTEGER NOT NULL DEFAULT 1",
  }
  with engine.begin() as connection:
   for name,definition in additions.items():
@@ -110,6 +120,29 @@ def gold_mine_daily_rate(level:int)->int:
 def gold_mine_upgrade_crystal_cost(current_level:int)->int|None:
  if current_level<1 or current_level>len(GOLD_MINE_UPGRADE_CRYSTAL_COSTS): return None
  return GOLD_MINE_UPGRADE_CRYSTAL_COSTS[current_level-1]
+
+LEGION_RESEARCH_CASTLE_REQUIREMENTS={2:5,3:18,4:24}
+
+def ensure_legion_researches(db:Session,player_id:str)->list[LegionResearch]:
+ rows=db.scalars(select(LegionResearch).where(LegionResearch.player_id==player_id).order_by(LegionResearch.slot)).all()
+ by_slot={row.slot:row for row in rows}
+ for slot in (2,3,4):
+  if slot not in by_slot:
+   row=LegionResearch(player_id=player_id,slot=slot,completed=False)
+   db.add(row); by_slot[slot]=row
+ return [by_slot[slot] for slot in (2,3,4)]
+
+def legion_state(db:Session,p:Player)->dict[str,Any]:
+ researches=ensure_legion_researches(db,p.id)
+ research_data=[]
+ unlocked=1
+ for research in researches:
+  required=LEGION_RESEARCH_CASTLE_REQUIREMENTS[research.slot]
+  if research.completed: unlocked+=1
+  research_data.append({"slot":research.slot,"required_castle_level":required,"available":p.castle_level>=required and not research.completed,"completed":research.completed})
+ vip_bonus=p.vip_level>=8
+ if vip_bonus: unlocked+=1
+ return {"base_legions":1,"researches":research_data,"vip_8_bonus_unlocked":vip_bonus,"max_active_legions":unlocked}
 
 def ensure_gold_mines(db:Session,player_id:str,created_at:datetime|None=None)->list[GoldMine]:
  paid_at=created_at or now()
@@ -173,7 +206,7 @@ def state(db,p):
  sh=p.shield_until
  if sh and sh.tzinfo is None: sh=sh.replace(tzinfo=timezone.utc)
  mines=ensure_gold_mines(db,p.id)
- return {"player_id":p.id,"resources":{"coins":p.coins,"crystals":p.crystals,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(m.level)} for m in mines],"server_time":now().isoformat()}
+ return {"player_id":p.id,"resources":{"coins":p.coins,"crystals":p.crystals,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"legions":legion_state(db,p),"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(m.level)} for m in mines],"server_time":now().isoformat()}
 def lock_player(db,uid):
  p=db.scalar(select(Player).where(Player.id==uid).with_for_update())
  if not p: raise HTTPException(404,"Player not found")
