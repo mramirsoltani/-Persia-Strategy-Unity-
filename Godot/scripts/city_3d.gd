@@ -62,6 +62,9 @@ var auth_request_id := 0
 var state_request_id := 0
 var daily_login_request_id := 0
 var cards_request_id := 0
+var city_layout_request_id := 0
+var city_layout_save_request_id := 0
+var city_sync_ready := false
 var online_player_state: Dictionary = {}
 ## GLB cache: kind -> PackedScene (loaded once)
 var _model_cache: Dictionary = {}
@@ -341,7 +344,36 @@ func _on_backend_request_completed(request_id: int, http_status: int, payload: V
 			int(vip.get("level", 0)), int(resources.get("wood", 0)),
 			int(resources.get("stone", 0)), int(resources.get("coins", 0))
 		]
-		daily_login_request_id = PersiaBackend.claim_daily_login()
+		city_layout_request_id = PersiaBackend.get_city_layout()
+		return
+	if request_id == city_layout_request_id:
+		city_layout_request_id = 0
+		if http_status < 200 or http_status >= 300 or not (payload is Dictionary):
+			status_label.text = "دریافت چیدمان آنلاین ناموفق بود؛ ذخیره محلی حفظ شد (%d)." % http_status
+			return
+		var server_buildings: Variant = payload.get("buildings", [])
+		if not (server_buildings is Array):
+			status_label.text = "ساختار چیدمان دریافتی از سرور معتبر نیست؛ ذخیره محلی حفظ شد."
+			return
+		if server_buildings.is_empty():
+			city_layout_save_request_id = PersiaBackend.save_city_layout(_current_city_layout())
+			if city_layout_save_request_id == 0:
+				status_label.text = "ارسال چیدمان اولیه شهر به سرور آغاز نشد."
+			return
+		if not _apply_server_city_layout(server_buildings):
+			status_label.text = "چیدمان سرور قابل بازیابی نبود؛ ذخیره محلی حفظ شد."
+			return
+		city_sync_ready = true
+		_begin_daily_login_claim()
+		return
+	if request_id == city_layout_save_request_id:
+		city_layout_save_request_id = 0
+		if http_status >= 200 and http_status < 300:
+			city_sync_ready = true
+			status_label.text += " | چیدمان شهر در حساب ذخیره شد."
+			_begin_daily_login_claim()
+		else:
+			status_label.text += " | ذخیره چیدمان آنلاین ناموفق بود (%d)." % http_status
 		return
 	if request_id == daily_login_request_id:
 		daily_login_request_id = 0
@@ -373,7 +405,14 @@ func _on_backend_request_failed(request_id: int, reason: String) -> void:
 		daily_login_request_id = 0
 	elif request_id == cards_request_id:
 		cards_request_id = 0
+	elif request_id == city_layout_request_id:
+		city_layout_request_id = 0
+	elif request_id == city_layout_save_request_id:
+		city_layout_save_request_id = 0
 	status_label.text = "ارتباط با سرور ناموفق بود: " + reason
+
+func _begin_daily_login_claim() -> void:
+	daily_login_request_id = PersiaBackend.claim_daily_login()
 
 func _claim_free_cards() -> void:
 	if not PersiaBackend.is_authenticated():
@@ -769,6 +808,7 @@ func _save_city() -> void:
 		return
 	file.store_string(JSON.stringify(snapshot))
 	file.close()
+	_sync_city_layout_if_ready()
 
 func _load_city() -> bool:
 	if not FileAccess.file_exists(SAVE_PATH):
@@ -822,3 +862,47 @@ func _load_city() -> bool:
 		_create_building("citadel", Vector3(5, 0, -8), 1)
 	_refresh_build_slots()
 	return true
+
+
+## Online layout synchronization. Server layout wins after the first successful fetch;
+## an empty new account receives the current local prototype layout once.
+func _current_city_layout() -> Array:
+ var snapshot: Array = []
+ for building in buildings:
+  if not is_instance_valid(building):
+   continue
+  var pos: Vector3 = building.position
+  snapshot.append({
+   "kind": str(building.get_meta("kind", "")),
+   "level": int(building.get_meta("level", 1)),
+   "position": [pos.x, pos.y, pos.z]
+  })
+ return snapshot
+
+func _apply_server_city_layout(entries: Array) -> bool:
+ if entries.is_empty() or entries.size() > MAX_SAVED_BUILDINGS:
+  return false
+ for building in buildings:
+  if is_instance_valid(building):
+   building.queue_free()
+ buildings.clear()
+ for entry in entries:
+  if not (entry is Dictionary):
+   return false
+  var kind := str(entry.get("kind", ""))
+  var level := int(entry.get("level", 0))
+  var raw_position: Variant = entry.get("position", [])
+  if (kind != "citadel" and not BUILDING_COSTS.has(kind)) or not (raw_position is Array) or raw_position.size() != 3:
+   return false
+  var pos := Vector3(float(raw_position[0]), float(raw_position[1]), float(raw_position[2]))
+  _create_building(kind, pos, level)
+ _refresh_build_slots()
+ _save_city()
+ return true
+
+func _sync_city_layout_if_ready() -> void:
+ if not city_sync_ready or not PersiaBackend.is_authenticated():
+  return
+ if city_layout_save_request_id != 0 or PersiaBackend.is_request_in_progress():
+  return
+ city_layout_save_request_id = PersiaBackend.save_city_layout(_current_city_layout())
