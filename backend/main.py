@@ -293,12 +293,15 @@ def upgrade_gold_mine(slot:int,key:str=Header(alias="Idempotency-Key"),p:Player=
  # Crystal balance can only be increased by a future verified store-purchase flow.
  # The client cannot submit a balance or price; both are read from server data.
  old=prior(db,p.id,key)
- if old: return old.result
+ if old:
+  if old.kind!="gold_mine_upgrade": raise HTTPException(409,"Idempotency key was already used for another operation")
+  return old.result
  try:
   p=lock_player(db,p.id)
   old=prior(db,p.id,key)
   if old:
    db.rollback()
+   if old.kind!="gold_mine_upgrade": raise HTTPException(409,"Idempotency key was already used for another operation")
    return old.result
   if slot<1 or slot>GOLD_MINE_COUNT:
    raise HTTPException(404,"Gold mine not found")
