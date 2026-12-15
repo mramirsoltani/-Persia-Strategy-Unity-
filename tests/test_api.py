@@ -116,3 +116,29 @@ def test_gold_mine_upgrade_rejects_missing_crystals_and_bad_slot():
  assert missing.status_code==404
  state=client.get('/v1/player/state',headers=h).json()
  assert state['gold_mines'][0]['level']==1
+
+
+def test_gold_mine_upgrade_preserves_partial_day_production_time():
+ h=account()
+ state=client.get('/v1/player/state',headers=h).json()
+ player_id=state['player_id']
+ from backend.main import Player
+ db=SessionLocal()
+ try:
+  player=db.get(Player,player_id)
+  player.crystals=15
+  mine=db.scalar(select(GoldMine).where(GoldMine.player_id==player_id,GoldMine.slot==1))
+  started=now()-timedelta(hours=12)
+  mine.last_paid_at=started
+  db.commit()
+ finally:
+  db.close()
+ h['Idempotency-Key']='mine-upgrade-preserve-remainder'
+ upgraded=client.post('/v1/gold-mines/1/upgrade',headers=h)
+ assert upgraded.status_code==200
+ db=SessionLocal()
+ try:
+  mine=db.scalar(select(GoldMine).where(GoldMine.player_id==player_id,GoldMine.slot==1))
+  assert abs((mine.last_paid_at-started).total_seconds())<2
+ finally:
+  db.close()
