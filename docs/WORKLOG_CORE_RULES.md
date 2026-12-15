@@ -136,3 +136,8 @@
 - قواعد مرکزی: https://github.com/mramirsoltani/-Persia-Strategy-Unity-/blob/feature/core-game-rules/Godot/scripts/game_rules.gd
 - کد شهر سه‌بعدی: https://github.com/mramirsoltani/-Persia-Strategy-Unity-/blob/feature/core-game-rules/Godot/scripts/city_3d.gd
 - backend: https://github.com/mramirsoltani/-Persia-Strategy-Unity-/blob/feature/core-game-rules/backend/main.py
+
+
+93. [x] اصلاح منطق ارتقای معدن: حفظ باقیمانده زمان تولید کمتر از یک روز هنگام ارتقا؛ قبلاً این زمان با تغییر سطح از بین می‌رفت.
+94. [x] افزودن تست رگرسیون برای اطمینان از حفظ زمان تولید نیم‌روز هنگام ارتقای معدن.
+95. [ ] اجرای تست‌های Backend و تأیید CI برای commit `467e157aea220509f421dfe89b0b3df1ba5b3da1`.
