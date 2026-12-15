@@ -263,7 +263,7 @@ func _open_account_popup() -> void:
 		hint.text = "ارتباط امن نیازمند نشانی HTTPS سرور است."
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		panel.add_child(hint)
-	add_child(account_popup)
+		add_child(account_popup)
 	if not PersiaBackend.is_configured():
 		status_label.text = "نشانی سرور تنظیم نشده؛ PERSIA_API_BASE_URL را پیکربندی کنید."
 	account_popup.popup_centered(Vector2i(380, 250))
