@@ -36,6 +36,15 @@ class Player(Base):
  last_daily_login_date:Mapped[str|None]=mapped_column(String(10),nullable=True)
  monthly_login_step:Mapped[int]=mapped_column(Integer,default=0)
 
+class GoldMine(Base):
+ __tablename__="gold_mines"
+ __table_args__=(UniqueConstraint("player_id","slot",name="uq_gold_mine_player_slot"),)
+ id:Mapped[int]=mapped_column(Integer,primary_key=True)
+ player_id:Mapped[str]=mapped_column(ForeignKey("players.id"),index=True)
+ slot:Mapped[int]=mapped_column(Integer)
+ level:Mapped[int]=mapped_column(Integer,default=1)
+ last_paid_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
+
 class Inventory(Base):
  __tablename__="inventory"
  __table_args__=(UniqueConstraint("player_id","code",name="uq_inventory_player_code"),)
@@ -72,14 +81,17 @@ def ensure_player_columns()->None:
 
 ensure_player_columns()
 
-app=FastAPI(title="Persia Strategy API",version="0.2.0")
+app=FastAPI(title="Persia Strategy API",version="0.3.0")
 auth=HTTPBearer(auto_error=False)
 ITEMS={"wood_crate":{"kind":"bundle","resource":"wood","amount":500,"price":90},"stone_crate":{"kind":"bundle","resource":"stone","amount":350,"price":110},"iron_crate":{"kind":"bundle","resource":"iron","amount":200,"price":150},"food_crate":{"kind":"bundle","resource":"food","amount":600,"price":85},"peace_8":{"kind":"shield","hours":8,"price":120},"peace_12":{"kind":"shield","hours":12,"price":165},"peace_24":{"kind":"shield","hours":24,"price":300},"peace_48":{"kind":"shield","hours":48,"price":560},"peace_72":{"kind":"shield","hours":72,"price":800}}
 
 DAILY_LOGIN_VIP_POINTS=300
+GOLD_MINE_COUNT=5
+GOLD_MINE_LEVEL_ONE_DAILY_COINS=30
+GOLD_MINE_DAILY_INCREASE_PER_LEVEL=35
 MONTHLY_LOGIN_TRACK_LENGTH=30
-# The monthly reward contents are intentionally not invented. Configure a reviewed 30-step
-# reward table after the player supplies the exact item/resource amounts for that month.
+# Monthly reward contents are intentionally not invented; configure after the player supplies
+# the exact 30 rewards and quantities for the active month.
 
 class Credentials(BaseModel):
  email:EmailStr
@@ -89,6 +101,37 @@ class ItemRequest(BaseModel):
  item_code:str=Field(min_length=1,max_length=40)
 
 def now(): return datetime.now(timezone.utc)
+def gold_mine_daily_rate(level:int)->int:
+ return GOLD_MINE_LEVEL_ONE_DAILY_COINS+max(0,level-1)*GOLD_MINE_DAILY_INCREASE_PER_LEVEL
+
+def ensure_gold_mines(db:Session,player_id:str,created_at:datetime|None=None)->list[GoldMine]:
+ paid_at=created_at or now()
+ rows=db.scalars(select(GoldMine).where(GoldMine.player_id==player_id).order_by(GoldMine.slot)).all()
+ by_slot={row.slot:row for row in rows}
+ for slot in range(1,GOLD_MINE_COUNT+1):
+  if slot not in by_slot:
+   row=GoldMine(player_id=player_id,slot=slot,level=1,last_paid_at=paid_at)
+   db.add(row); by_slot[slot]=row
+ return [by_slot[slot] for slot in range(1,GOLD_MINE_COUNT+1)]
+
+def collect_gold_mine_production(db:Session,p:Player,at:datetime|None=None)->dict[str,Any]:
+ current=at or now()
+ mines=ensure_gold_mines(db,p.id,current)
+ total=0; mine_results=[]
+ for mine in mines:
+  paid=mine.last_paid_at
+  if paid.tzinfo is None: paid=paid.replace(tzinfo=timezone.utc)
+  elapsed_seconds=max(0,int((current-paid).total_seconds()))
+  full_days=elapsed_seconds//86400
+  daily_rate=gold_mine_daily_rate(mine.level)
+  awarded=int(full_days)*daily_rate
+  if full_days>0:
+   mine.last_paid_at=paid+timedelta(days=int(full_days))
+   p.coins+=awarded
+  total+=awarded
+  mine_results.append({"slot":mine.slot,"level":mine.level,"daily_coins":daily_rate,"days_accrued":int(full_days),"coins_awarded":awarded})
+ return {"coins_awarded":total,"mines":mine_results}
+
 def pw_hash(p):
  salt=secrets.token_bytes(16); d=hashlib.pbkdf2_hmac("sha256",p.encode(),salt,310000)
  return f"pbkdf2_sha256:{salt.hex()}:{d.hex()}"
@@ -122,7 +165,8 @@ def inv_dict(db,uid): return {x.code:x.qty for x in db.scalars(select(Inventory)
 def state(db,p):
  sh=p.shield_until
  if sh and sh.tzinfo is None: sh=sh.replace(tzinfo=timezone.utc)
- return {"player_id":p.id,"resources":{"coins":p.coins,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"server_time":now().isoformat()}
+ mines=ensure_gold_mines(db,p.id)
+ return {"player_id":p.id,"resources":{"coins":p.coins,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level)} for m in mines],"server_time":now().isoformat()}
 def lock_player(db,uid):
  p=db.scalar(select(Player).where(Player.id==uid).with_for_update())
  if not p: raise HTTPException(404,"Player not found")
@@ -139,8 +183,13 @@ def register(body:Credentials,db:Session=Depends(db_dep)):
  email=body.email.lower().strip()
  if db.scalar(select(Player).where(Player.email==email)): raise HTTPException(409,"Email already registered")
  p=Player(email=email,password_hash=pw_hash(body.password)); db.add(p)
- try: db.commit()
- except Exception: db.rollback(); raise HTTPException(409,"Account could not be created")
+ try:
+  db.flush()
+  ensure_gold_mines(db,p.id,now())
+  db.commit()
+ except Exception:
+  db.rollback()
+  raise HTTPException(409,"Account could not be created")
  return {"access_token":issue(p.id),"token_type":"bearer"}
 
 @app.post("/v1/auth/login")
@@ -154,8 +203,8 @@ def player_state(p:Player=Depends(player_dep),db:Session=Depends(db_dep)): retur
 
 @app.post("/v1/player/daily-login")
 def claim_daily_login(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
- # This endpoint is called once when the game session successfully comes online.
- # The UTC date and idempotency key are generated by the server, never trusted from the client.
+ # Called when a game session successfully comes online. UTC date and idempotency key
+ # are generated by the server, never trusted from the client.
  day_key=now().date().isoformat()
  operation_key=f"daily-login:{day_key}"
  old=prior(db,p.id,operation_key)
@@ -168,9 +217,10 @@ def claim_daily_login(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
    return old.result
   if p.last_daily_login_date==day_key:
    return {"ok":True,"already_claimed":True,"vip_points_awarded":0,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"monthly_reward_step":p.monthly_login_step,"monthly_reward_status":"awaiting_reward_table"}}
+  mine_production=collect_gold_mine_production(db,p)
   p.vip_points+=DAILY_LOGIN_VIP_POINTS
   p.last_daily_login_date=day_key
-  result={"ok":True,"already_claimed":False,"vip_points_awarded":DAILY_LOGIN_VIP_POINTS,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"monthly_reward_step":p.monthly_login_step,"monthly_reward_status":"awaiting_reward_table"},"server_date":day_key}
+  result={"ok":True,"already_claimed":False,"vip_points_awarded":DAILY_LOGIN_VIP_POINTS,"vip":{"points":p.vip_points,"level":p.vip_level},"gold_mine_production":mine_production,"daily_login":{"monthly_reward_step":p.monthly_login_step,"monthly_reward_status":"awaiting_reward_table"},"server_date":day_key}
   db.add(Operation(player_id=p.id,key=operation_key,kind="daily_login",result=result))
   db.commit()
   return result
