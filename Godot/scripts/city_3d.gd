@@ -53,6 +53,7 @@ var selected_plot := Vector3.ZERO
 var has_selected_plot := false
 var selected_building: Node3D
 var account_popup: PopupPanel
+var account_server_input: LineEdit
 var account_email_input: LineEdit
 var account_password_input: LineEdit
 var account_button: Button
@@ -239,6 +240,14 @@ func _open_account_popup() -> void:
 		heading.text = "حساب کاربری Persia Strategy"
 		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		panel.add_child(heading)
+		account_server_input = LineEdit.new()
+		account_server_input.placeholder_text = "نشانی سرور HTTPS"
+		var settings := ConfigFile.new()
+		if settings.load("user://persia_settings.cfg") == OK:
+			account_server_input.text = str(settings.get_value("network", "api_base_url", ""))
+		if PersiaBackend.is_configured():
+			account_server_input.text = PersiaBackend.base_url
+		panel.add_child(account_server_input)
 		account_email_input = LineEdit.new()
 		account_email_input.placeholder_text = "ایمیل"
 		account_email_input.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
@@ -268,8 +277,24 @@ func _open_account_popup() -> void:
 		status_label.text = "نشانی سرور تنظیم نشده؛ PERSIA_API_BASE_URL را پیکربندی کنید."
 	account_popup.popup_centered(Vector2i(380, 250))
 
+func _configure_api_from_form() -> bool:
+	var candidate := account_server_input.text.strip_edges() if account_server_input else ""
+	if candidate.is_empty() and PersiaBackend.is_configured():
+		candidate = PersiaBackend.base_url
+	if not PersiaBackend.configure(candidate):
+		status_label.text = "نشانی معتبر HTTPS سرور را وارد کنید."
+		return false
+	var settings := ConfigFile.new()
+	settings.set_value("network", "api_base_url", candidate)
+	var save_error := settings.save("user://persia_settings.cfg")
+	if save_error != OK:
+		status_label.text = "نشانی سرور تنظیم شد، اما ذخیره تنظیمات انجام نشد."
+	return true
+
 func _submit_account_login() -> void:
 	if account_email_input == null or account_password_input == null:
+		return
+	if not _configure_api_from_form():
 		return
 	auth_request_id = PersiaBackend.login(account_email_input.text, account_password_input.text)
 	if auth_request_id > 0:
@@ -277,6 +302,8 @@ func _submit_account_login() -> void:
 
 func _submit_account_registration() -> void:
 	if account_email_input == null or account_password_input == null:
+		return
+	if not _configure_api_from_form():
 		return
 	auth_request_id = PersiaBackend.register_account(account_email_input.text, account_password_input.text)
 	if auth_request_id > 0:
