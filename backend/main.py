@@ -46,6 +46,16 @@ class LegionResearch(Base):
  slot:Mapped[int]=mapped_column(Integer)
  completed:Mapped[bool]=mapped_column(default=False)
 
+class TroopResearch(Base):
+ __tablename__="troop_researches"
+ __table_args__=(UniqueConstraint("player_id","troop_class",name="uq_troop_research_player_class"),)
+ id:Mapped[int]=mapped_column(Integer,primary_key=True)
+ player_id:Mapped[str]=mapped_column(ForeignKey("players.id"),index=True)
+ troop_class:Mapped[str]=mapped_column(String(24))
+ attack_level:Mapped[int]=mapped_column(Integer,default=0)
+ defense_level:Mapped[int]=mapped_column(Integer,default=0)
+ hp_level:Mapped[int]=mapped_column(Integer,default=0)
+
 class GoldMine(Base):
  __tablename__="gold_mines"
  __table_args__=(UniqueConstraint("player_id","slot",name="uq_gold_mine_player_slot"),)
@@ -132,6 +142,21 @@ def ensure_legion_researches(db:Session,player_id:str)->list[LegionResearch]:
    db.add(row); by_slot[slot]=row
  return [by_slot[slot] for slot in (2,3,4)]
 
+TROOP_CLASSES=("infantry","cavalry","archers","war_machines")
+
+def ensure_troop_researches(db:Session,player_id:str)->list[TroopResearch]:
+ rows=db.scalars(select(TroopResearch).where(TroopResearch.player_id==player_id).order_by(TroopResearch.troop_class)).all()
+ by_class={row.troop_class:row for row in rows}
+ for troop_class in TROOP_CLASSES:
+  if troop_class not in by_class:
+   row=TroopResearch(player_id=player_id,troop_class=troop_class)
+   db.add(row); by_class[troop_class]=row
+ return [by_class[name] for name in TROOP_CLASSES]
+
+def troop_research_state(db:Session,p:Player)->list[dict[str,Any]]:
+ rows=ensure_troop_researches(db,p.id)
+ return [{"troop_class":row.troop_class,"attack_level":row.attack_level,"defense_level":row.defense_level,"hp_level":row.hp_level} for row in rows]
+
 def legion_state(db:Session,p:Player)->dict[str,Any]:
  researches=ensure_legion_researches(db,p.id)
  research_data=[]
@@ -210,7 +235,7 @@ def state(db,p):
  sh=p.shield_until
  if sh and sh.tzinfo is None: sh=sh.replace(tzinfo=timezone.utc)
  mines=ensure_gold_mines(db,p.id)
- return {"player_id":p.id,"resources":{"coins":p.coins,"crystals":p.crystals,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"legions":legion_state(db,p),"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(m.level)} for m in mines],"server_time":now().isoformat()}
+ return {"player_id":p.id,"resources":{"coins":p.coins,"crystals":p.crystals,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"legions":legion_state(db,p),"troop_research":troop_research_state(db,p),"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(m.level)} for m in mines],"server_time":now().isoformat()}
 def lock_player(db,uid):
  p=db.scalar(select(Player).where(Player.id==uid).with_for_update())
  if not p: raise HTTPException(404,"Player not found")
