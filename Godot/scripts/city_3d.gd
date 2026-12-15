@@ -52,13 +52,13 @@ var _model_cache: Dictionary = {}
 const MODEL_DIR := "res://assets/models/"
 ## Per-kind scale for mobile readability (citadel landmark larger)
 const MODEL_SCALE := {
-	"citadel": 1.55,
+	"citadel": 1.72,
 	"tower": 0.95,
 	"spy_tower": 0.9,
 	"gate": 0.95,
-	"barracks": 0.88,
-	"market": 0.9,
-	"storehouse": 0.85,
+	"barracks": 0.98,
+	"market": 1.0,
+	"storehouse": 0.94,
 	"academy": 0.9,
 	"lumber": 0.82,
 	"farm": 0.82,
@@ -109,9 +109,14 @@ func _build_world() -> void:
 	e.background_color = Color("#40515a")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#b8c0c2")
-	e.ambient_light_energy = 0.38
+	e.ambient_light_energy = 0.52
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	e.tonemap_exposure = 0.78
+	e.tonemap_exposure = 0.92
+	e.ssao_enabled = true
+	e.ssao_radius = 1.35
+	e.ssao_intensity = 1.15
+	e.ssao_quality = Environment.SSAO_QUALITY_MEDIUM
+	e.glow_enabled = false
 	env.environment = e
 	add_child(env)
 	var sun := DirectionalLight3D.new()
@@ -146,9 +151,9 @@ func _build_camera() -> void:
 	camera_pivot = Node3D.new()
 	add_child(camera_pivot)
 	camera = Camera3D.new()
-	camera.position = Vector3(0, 31, 34)
+	camera.position = Vector3(0, 24, 39)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 36.5
+	camera.size = 30.0
 	camera.far = 220.0
 	camera_pivot.add_child(camera)
 	camera.look_at(Vector3(-3, 0, 3), Vector3.UP)
@@ -269,8 +274,7 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 			inst.scale = Vector3.ONE * s
 			inst.position = Vector3(0, 0.02, 0)
 			root.add_child(inst)
-			if level >= 12:
-				_box(root, Vector3(0, 2.4 * s, 0), Vector3(2.6 * s, 0.08, 2.6 * s), TURQUOISE, "LevelBand")
+			_add_level_details(root, kind, level, s)
 			return
 	# 2) Procedural fallback
 	var h := 1.0 + float(level) * 0.045
@@ -313,6 +317,42 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 		_:
 			_box(root, Vector3(0, 0.55 * h, 0), Vector3(fp * 0.85, 0.9 * h, fp * 0.85), tier, "Body")
 			_box(root, Vector3(0, 1.1 * h, 0), Vector3(fp * 0.5, 0.2, fp * 0.5), WOOD_LIGHT, "Top")
+
+
+func _add_level_details(root: Node3D, kind: String, level: int, s: float) -> void:
+	# Five distinct visual eras across the 18 upgrade levels.
+	var timber := Color("#785039")
+	var adobe := Color("#ad7850")
+	var limestone := Color("#c4b99f")
+	var turquoise := Color("#23858a")
+	var gold := Color("#c79a4d")
+	var footprint := 2.35 * s
+	var era_color := timber if level <= 6 else (adobe if level <= 8 else (limestone if level <= 11 else turquoise))
+	_box(root, Vector3(0, 0.22 * s, 0), Vector3(footprint * 2.15, 0.22 * s, footprint * 1.9), era_color, "UpgradePlinth")
+	if level <= 3:
+		for side in [-1.0, 1.0]:
+			_box(root, Vector3(side * footprint * 0.82, 0.48 * s, 0), Vector3(0.12 * s, 0.16 * s, footprint * 1.55), timber, "TimberBrace")
+	elif level <= 6:
+		_box(root, Vector3(0, 0.72 * s, footprint * 0.82), Vector3(footprint * 1.7, 0.14 * s, 0.12 * s), gold.darkened(0.25), "CarvedWoodBeam")
+		for side in [-1.0, 1.0]:
+			_box(root, Vector3(side * footprint * 0.82, 0.48 * s, 0), Vector3(0.18 * s, 0.34 * s, footprint * 1.6), timber, "TimberColumn")
+	elif level <= 8:
+		_box(root, Vector3(0, 0.66 * s, footprint * 0.86), Vector3(footprint * 1.75, 0.2 * s, 0.14 * s), adobe.lightened(0.12), "AdobeCourse")
+		for side in [-1.0, 1.0]:
+			_box(root, Vector3(side * footprint * 0.9, 0.82 * s, 0), Vector3(0.2 * s, 1.1 * s, 0.2 * s), adobe, "AdobePier")
+	elif level <= 11:
+		_box(root, Vector3(0, 0.82 * s, footprint * 0.9), Vector3(footprint * 1.8, 0.16 * s, 0.16 * s), limestone, "StoneCornice")
+		for side in [-1.0, 1.0]:
+			_box(root, Vector3(side * footprint * 0.9, 1.0 * s, 0), Vector3(0.24 * s, 1.5 * s, 0.24 * s), limestone, "StonePilaster")
+	elif level <= 13:
+		_box(root, Vector3(0, 1.15 * s, footprint * 0.92), Vector3(footprint * 1.85, 0.24 * s, 0.12 * s), turquoise, "GlazedTileBand")
+		_box(root, Vector3(0, 0.42 * s, 0), Vector3(footprint * 2.18, 0.1 * s, footprint * 1.95), gold, "GoldInlayBase")
+	else:
+		_box(root, Vector3(0, 1.35 * s, footprint * 0.94), Vector3(footprint * 1.9, 0.3 * s, 0.16 * s), turquoise, "RoyalTileFrieze")
+		_box(root, Vector3(0, 0.42 * s, 0), Vector3(footprint * 2.22, 0.13 * s, footprint * 1.98), gold, "RoyalGoldFoundation")
+		for side in [-1.0, 1.0]:
+			_cylinder(root, Vector3(side * footprint * 0.88, 2.0 * s, 0), 0.16 * s, 2.8 * s, gold, 10)
+			_dome(root, Vector3(side * footprint * 0.88, 3.45 * s, 0), 0.23 * s, turquoise)
 
 func _make_soldier(pos: Vector3) -> Node3D:
 	var n := Node3D.new()
