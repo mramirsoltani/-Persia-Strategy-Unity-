@@ -1,5 +1,5 @@
 from __future__ import annotations
-import base64,hashlib,hmac,json,os,secrets,time,uuid
+import base64,hashlib,hmac,json,os,secrets,time,uuid,math
 from datetime import datetime,timedelta,timezone
 from typing import Any
 from fastapi import FastAPI,Depends,Header,HTTPException
@@ -38,6 +38,7 @@ class Player(Base):
  last_free_gold_card_claim_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
  monthly_login_step:Mapped[int]=mapped_column(Integer,default=0)
  castle_level:Mapped[int]=mapped_column(Integer,default=1)
+ city_layout:Mapped[list[dict[str,Any]]]=mapped_column(JSON,default=list)
 
 class LegionResearch(Base):
  __tablename__="legion_researches"
@@ -113,6 +114,7 @@ def ensure_player_columns()->None:
   "last_free_gold_card_claim_at":"TIMESTAMP WITH TIME ZONE",
   "monthly_login_step":"INTEGER NOT NULL DEFAULT 0",
   "castle_level":"INTEGER NOT NULL DEFAULT 1",
+  "city_layout":"JSON NOT NULL DEFAULT '[]'",
  }
  with engine.begin() as connection:
   for name,definition in additions.items():
@@ -150,6 +152,10 @@ class Credentials(BaseModel):
 
 class ItemRequest(BaseModel):
  item_code:str=Field(min_length=1,max_length=40)
+
+
+class CityLayoutRequest(BaseModel):
+ buildings:list[dict[str,Any]]=Field(max_length=128)
 
 def now(): return datetime.now(timezone.utc)
 def gold_mine_daily_rate(level:int)->int:
@@ -296,12 +302,13 @@ def player_dep(c:HTTPAuthorizationCredentials|None=Depends(auth),db:Session=Depe
  return p
 def inv_dict(db,uid): return {x.code:x.qty for x in db.scalars(select(Inventory).where(Inventory.player_id==uid)).all() if x.qty>0}
 def state(db,p):
+
  sh=p.shield_until
  if sh and sh.tzinfo is None: sh=sh.replace(tzinfo=timezone.utc)
  mines=ensure_gold_mines(db,p.id)
  card_ready_at=(p.last_free_gold_card_claim_at.replace(tzinfo=timezone.utc) if p.last_free_gold_card_claim_at and p.last_free_gold_card_claim_at.tzinfo is None else p.last_free_gold_card_claim_at)
  card_next=card_ready_at+timedelta(hours=24) if card_ready_at else None
- return {"player_id":p.id,"daily_free_gold_card":{"available":card_next is None or card_next<=now(),"next_claim_at":card_next.isoformat() if card_next and card_next>now() else None},"resources":{"coins":p.coins,"crystals":p.crystals,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"legions":legion_state(db,p),"troop_research":troop_research_state(db,p),"commanders":commander_state(db,p),"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(m.level)} for m in mines],"server_time":now().isoformat()}
+ return {"player_id":p.id,"daily_free_gold_card":{"available":card_next is None or card_next<=now(),"next_claim_at":card_next.isoformat() if card_next and card_next>now() else None},"resources":{"coins":p.coins,"crystals":p.crystals,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"legions":legion_state(db,p),"troop_research":troop_research_state(db,p),"commanders":commander_state(db,p),"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(m.level)} for m in mines],"city_layout":p.city_layout or [],"server_time":now().isoformat()}
 def lock_player(db,uid):
  p=db.scalar(select(Player).where(Player.id==uid).with_for_update())
  if not p: raise HTTPException(404,"Player not found")
@@ -416,6 +423,74 @@ def claim_daily_commander_cards(key:str=Header(alias="Idempotency-Key"),p:Player
  except Exception:
   db.rollback()
   raise HTTPException(409,"Daily commander-card event claim conflict; retry")
+
+
+CITY_BUILDING_KINDS={
+ "citadel","lumber","farm","gold_mine","silver_mine","iron_mine","well",
+ "barracks","market","gate","tower","storehouse","academy"
+}
+CITY_LAYOUT_MAX_BUILDINGS=128
+
+def validate_city_layout(buildings:list[dict[str,Any]])->list[dict[str,Any]]:
+ if len(buildings)>CITY_LAYOUT_MAX_BUILDINGS:
+  raise HTTPException(422,"City layout has too many buildings")
+ normalized=[]
+ citadels=0
+ gold_mines=0
+ for index,entry in enumerate(buildings):
+  if not isinstance(entry,dict) or set(entry)!={"kind","level","position"}:
+   raise HTTPException(422,f"Invalid city building entry at index {index}")
+  kind=entry.get("kind")
+  level=entry.get("level")
+  position=entry.get("position")
+  if not isinstance(kind,str) or kind not in CITY_BUILDING_KINDS:
+   raise HTTPException(422,f"Unsupported city building kind at index {index}")
+  if isinstance(level,bool) or not isinstance(level,int):
+   raise HTTPException(422,f"Invalid building level at index {index}")
+  maximum=35 if kind=="citadel" else 16 if kind=="gold_mine" else 18
+  if level<1 or level>maximum:
+   raise HTTPException(422,f"Building level is outside the allowed range at index {index}")
+  if not isinstance(position,list) or len(position)!=3:
+   raise HTTPException(422,f"Invalid building position at index {index}")
+  coords=[]
+  for axis,value in enumerate(position):
+   if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(float(value)):
+    raise HTTPException(422,f"Invalid building coordinate at index {index}")
+   bound=5.0 if axis==1 else 60.0
+   if float(value)<-bound or float(value)>bound:
+    raise HTTPException(422,f"Building coordinate is outside the city bounds at index {index}")
+   coords.append(float(value))
+  if kind=="citadel": citadels+=1
+  if kind=="gold_mine": gold_mines+=1
+  normalized.append({"kind":kind,"level":level,"position":coords})
+ if citadels!=1:
+  raise HTTPException(422,"City layout must contain exactly one citadel")
+ if gold_mines>GOLD_MINE_COUNT:
+  raise HTTPException(422,"City layout cannot contain more than five gold mines")
+ return normalized
+
+
+@app.get("/v1/city/layout")
+def get_city_layout(p:Player=Depends(player_dep)):
+ return {"buildings":p.city_layout or [],"max_buildings":CITY_LAYOUT_MAX_BUILDINGS}
+
+
+@app.put("/v1/city/layout")
+def save_city_layout(body:CityLayoutRequest,p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
+ # This endpoint persists presentation/layout metadata only. It never accepts resources,
+ # building costs, inventory, castle progression, or other authoritative player state.
+ normalized=validate_city_layout(body.buildings)
+ try:
+  locked=lock_player(db,p.id)
+  locked.city_layout=normalized
+  db.commit()
+  return {"ok":True,"buildings":locked.city_layout,"max_buildings":CITY_LAYOUT_MAX_BUILDINGS}
+ except HTTPException:
+  db.rollback()
+  raise
+ except Exception:
+  db.rollback()
+  raise HTTPException(409,"City layout could not be saved; retry")
 
 @app.get("/v1/commanders")
 def get_commanders(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
