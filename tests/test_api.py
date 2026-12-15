@@ -312,34 +312,36 @@ def test_commander_catalog_and_unlock_requires_ten_cards():
  commanders=payload.json()['commanders']
  assert len(commanders)==4
  assert {c['troop_class'] for c in commanders}=={'infantry','cavalry','archers','war_machines'}
+ assert {c['commander_name'] for c in commanders}=={'رستم','سورنا','آریوبرزن','بابک خرمدین'}
+ assert {c['commander_name']:c['troop_class'] for c in commanders}=={'رستم':'infantry','سورنا':'cavalry','آریوبرزن':'archers','بابک خرمدین':'war_machines'}
  assert all(c['rank']=='S' and not c['unlocked'] for c in commanders)
  player_id=client.get('/v1/player/state',headers=h).json()['player_id']
  db=SessionLocal()
  try:
-  commander=db.scalar(select(Commander).where(Commander.player_id==player_id,Commander.commander_id=='s_infantry'))
+  commander=db.scalar(select(Commander).where(Commander.player_id==player_id,Commander.commander_id=='s_rustam'))
   commander.cards=9
   db.commit()
  finally:
   db.close()
  h['Idempotency-Key']='commander-unlock-short'
- insufficient=client.post('/v1/commanders/s_infantry/unlock',headers=h)
+ insufficient=client.post('/v1/commanders/s_rustam/unlock',headers=h)
  assert insufficient.status_code==400
  db=SessionLocal()
  try:
-  commander=db.scalar(select(Commander).where(Commander.player_id==player_id,Commander.commander_id=='s_infantry'))
+  commander=db.scalar(select(Commander).where(Commander.player_id==player_id,Commander.commander_id=='s_rustam'))
   commander.cards=10
   db.commit()
  finally:
   db.close()
  h['Idempotency-Key']='commander-unlock-exact'
- first=client.post('/v1/commanders/s_infantry/unlock',headers=h)
- second=client.post('/v1/commanders/s_infantry/unlock',headers=h)
+ first=client.post('/v1/commanders/s_rustam/unlock',headers=h)
+ second=client.post('/v1/commanders/s_rustam/unlock',headers=h)
  assert first.status_code==200 and first.json()==second.json()
  assert first.json()['cards_spent']==10
  assert first.json()['commander']['unlocked'] is True
  assert first.json()['commander']['cards']==0
  h['Idempotency-Key']='commander-unlock-exact'
- reused_for_other=client.post('/v1/commanders/s_archers/unlock',headers=h)
+ reused_for_other=client.post('/v1/commanders/s_ariobarzan/unlock',headers=h)
  assert reused_for_other.status_code==409
 
 
@@ -348,50 +350,50 @@ def test_commander_star_costs_and_first_feather_cost():
  player_id=client.get('/v1/player/state',headers=h).json()['player_id']
  db=SessionLocal()
  try:
-  commander=db.scalar(select(Commander).where(Commander.player_id==player_id,Commander.commander_id=='s_cavalry'))
+  commander=db.scalar(select(Commander).where(Commander.player_id==player_id,Commander.commander_id=='s_sorana'))
   commander.cards=210
   db.commit()
  finally:
   db.close()
  h['Idempotency-Key']='commander-cavalry-unlock'
- unlocked=client.post('/v1/commanders/s_cavalry/unlock',headers=h)
+ unlocked=client.post('/v1/commanders/s_sorana/unlock',headers=h)
  assert unlocked.status_code==200 and unlocked.json()['commander']['cards']==200
  expected=[20,30,40,50,60]
  for index,cost in enumerate(expected,1):
   h['Idempotency-Key']=f'commander-cavalry-star-{index}'
-  response=client.post('/v1/commanders/s_cavalry/upgrade-star',headers=h)
+  response=client.post('/v1/commanders/s_sorana/upgrade-star',headers=h)
   assert response.status_code==200
   assert response.json()['stars']==index
   assert response.json()['cards_spent']==cost
   assert response.json()['cards_remaining']==200-sum(expected[:index])
  h['Idempotency-Key']='commander-cavalry-star-six'
- capped=client.post('/v1/commanders/s_cavalry/upgrade-star',headers=h)
+ capped=client.post('/v1/commanders/s_sorana/upgrade-star',headers=h)
  assert capped.status_code==400
  db=SessionLocal()
  try:
-  commander=db.scalar(select(Commander).where(Commander.player_id==player_id,Commander.commander_id=='s_cavalry'))
+  commander=db.scalar(select(Commander).where(Commander.player_id==player_id,Commander.commander_id=='s_sorana'))
   commander.cards=69
   db.commit()
  finally:
   db.close()
  h['Idempotency-Key']='commander-cavalry-feather-short'
- insufficient=client.post('/v1/commanders/s_cavalry/upgrade-feather',headers=h)
+ insufficient=client.post('/v1/commanders/s_sorana/upgrade-feather',headers=h)
  assert insufficient.status_code==400
  db=SessionLocal()
  try:
-  commander=db.scalar(select(Commander).where(Commander.player_id==player_id,Commander.commander_id=='s_cavalry'))
+  commander=db.scalar(select(Commander).where(Commander.player_id==player_id,Commander.commander_id=='s_sorana'))
   commander.cards=70
   db.commit()
  finally:
   db.close()
  h['Idempotency-Key']='commander-cavalry-feather-first'
- feather=client.post('/v1/commanders/s_cavalry/upgrade-feather',headers=h)
+ feather=client.post('/v1/commanders/s_sorana/upgrade-feather',headers=h)
  assert feather.status_code==200
  assert feather.json()['feather_level']==1
  assert feather.json()['cards_spent']==70
  assert feather.json()['cards_remaining']==0
  h['Idempotency-Key']='commander-cavalry-feather-next'
- next_feather=client.post('/v1/commanders/s_cavalry/upgrade-feather',headers=h)
+ next_feather=client.post('/v1/commanders/s_sorana/upgrade-feather',headers=h)
  assert next_feather.status_code==400
 
 
