@@ -79,3 +79,40 @@ def test_gold_mine_upgrade_crystal_cost_schedule():
  state=client.get('/v1/player/state',headers=h)
  assert state.status_code==200
  assert all(m['next_upgrade_crystals']==15 for m in state.json()['gold_mines'])
+
+
+def test_gold_mine_upgrade_spends_server_balance_atomically():
+ h=account()
+ state=client.get('/v1/player/state',headers=h).json()
+ player_id=state['player_id']
+ db=SessionLocal()
+ try:
+  from backend.main import Player
+  player=db.get(Player,player_id)
+  player.crystals=15
+  db.commit()
+ finally:
+  db.close()
+ h['Idempotency-Key']='mine-upgrade-1'
+ first=client.post('/v1/gold-mines/1/upgrade',headers=h)
+ second=client.post('/v1/gold-mines/1/upgrade',headers=h)
+ assert first.status_code==200
+ assert first.json()==second.json()
+ assert first.json()['level']==2
+ assert first.json()['crystals_spent']==15
+ assert first.json()['crystals_remaining']==0
+ state=client.get('/v1/player/state',headers=h).json()
+ assert state['resources']['crystals']==0
+ assert state['gold_mines'][0]['level']==2
+ assert state['gold_mines'][0]['daily_coins']==65
+
+def test_gold_mine_upgrade_rejects_missing_crystals_and_bad_slot():
+ h=account()
+ h['Idempotency-Key']='mine-upgrade-no-crystals'
+ insufficient=client.post('/v1/gold-mines/1/upgrade',headers=h)
+ assert insufficient.status_code==400
+ h['Idempotency-Key']='mine-upgrade-bad-slot'
+ missing=client.post('/v1/gold-mines/6/upgrade',headers=h)
+ assert missing.status_code==404
+ state=client.get('/v1/player/state',headers=h).json()
+ assert state['gold_mines'][0]['level']==1
