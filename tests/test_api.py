@@ -2,7 +2,7 @@ import os,sys
 from datetime import timedelta
 sys.path.insert(0,os.path.dirname(os.path.dirname(__file__)))
 from fastapi.testclient import TestClient
-from backend.main import app,GoldMine,LegionResearch,SessionLocal,now,gold_mine_upgrade_crystal_cost
+from backend.main import app,GoldMine,LegionResearch,TroopResearch,SessionLocal,now,gold_mine_upgrade_crystal_cost
 import uuid
 from sqlalchemy import select
 
@@ -220,3 +220,48 @@ def test_legion_capacity_counts_only_completed_research_and_vip_eight():
  assert state['legions']['vip_8_bonus_unlocked'] is True
  assert state['legions']['max_active_legions']==5
  assert all(r['completed'] for r in state['legions']['researches'])
+
+
+def test_vip_eight_does_not_skip_required_legion_researches():
+ h=account()
+ state=client.get('/v1/player/state',headers=h).json()
+ player_id=state['player_id']
+ from backend.main import Player
+ db=SessionLocal()
+ try:
+  player=db.get(Player,player_id)
+  player.castle_level=24
+  player.vip_level=8
+  researches=db.scalars(select(LegionResearch).where(LegionResearch.player_id==player_id)).all()
+  researches[1].completed=True
+  researches[2].completed=True
+  db.commit()
+ finally:
+  db.close()
+ state=client.get('/v1/player/state',headers=h).json()
+ assert state['legions']['max_active_legions']==1
+ assert state['legions']['vip_8_bonus_unlocked'] is False
+ assert state['legions']['researches'][0]['available'] is True
+ assert state['legions']['researches'][1]['available'] is False
+
+
+def test_troop_research_state_has_three_independent_stats_for_four_classes():
+ h=account()
+ state=client.get('/v1/player/state',headers=h).json()
+ research=state['troop_research']
+ assert [r['troop_class'] for r in research]==['infantry','cavalry','archers','war_machines']
+ assert all(r['attack_level']==0 and r['defense_level']==0 and r['hp_level']==0 for r in research)
+ player_id=state['player_id']
+ db=SessionLocal()
+ try:
+  row=db.scalar(select(TroopResearch).where(TroopResearch.player_id==player_id,TroopResearch.troop_class=='infantry'))
+  row.attack_level=2
+  row.defense_level=1
+  row.hp_level=3
+  db.commit()
+ finally:
+  db.close()
+ refreshed=client.get('/v1/player/state',headers=h).json()['troop_research']
+ infantry=next(r for r in refreshed if r['troop_class']=='infantry')
+ assert (infantry['attack_level'],infantry['defense_level'],infantry['hp_level'])==(2,1,3)
+ assert all(r['attack_level']==0 for r in refreshed if r['troop_class']!='infantry')
