@@ -89,6 +89,7 @@ DAILY_LOGIN_VIP_POINTS=300
 GOLD_MINE_COUNT=5
 GOLD_MINE_LEVEL_ONE_DAILY_COINS=30
 GOLD_MINE_DAILY_INCREASE_PER_LEVEL=35
+GOLD_MINE_UPGRADE_CRYSTAL_COSTS=(15,35,50,70,90,120,150,170,200,220,240,260,300,310,320)
 MONTHLY_LOGIN_TRACK_LENGTH=30
 # Monthly reward contents are intentionally not invented; configure after the player supplies
 # the exact 30 rewards and quantities for the active month.
@@ -103,6 +104,10 @@ class ItemRequest(BaseModel):
 def now(): return datetime.now(timezone.utc)
 def gold_mine_daily_rate(level:int)->int:
  return GOLD_MINE_LEVEL_ONE_DAILY_COINS+max(0,level-1)*GOLD_MINE_DAILY_INCREASE_PER_LEVEL
+
+def gold_mine_upgrade_crystal_cost(current_level:int)->int|None:
+ if current_level<1 or current_level>len(GOLD_MINE_UPGRADE_CRYSTAL_COSTS): return None
+ return GOLD_MINE_UPGRADE_CRYSTAL_COSTS[current_level-1]
 
 def ensure_gold_mines(db:Session,player_id:str,created_at:datetime|None=None)->list[GoldMine]:
  paid_at=created_at or now()
@@ -166,7 +171,7 @@ def state(db,p):
  sh=p.shield_until
  if sh and sh.tzinfo is None: sh=sh.replace(tzinfo=timezone.utc)
  mines=ensure_gold_mines(db,p.id)
- return {"player_id":p.id,"resources":{"coins":p.coins,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level)} for m in mines],"server_time":now().isoformat()}
+ return {"player_id":p.id,"resources":{"coins":p.coins,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(m.level)} for m in mines],"server_time":now().isoformat()}
 def lock_player(db,uid):
  p=db.scalar(select(Player).where(Player.id==uid).with_for_update())
  if not p: raise HTTPException(404,"Player not found")
