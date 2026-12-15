@@ -2,7 +2,7 @@ import os,sys
 from datetime import timedelta
 sys.path.insert(0,os.path.dirname(os.path.dirname(__file__)))
 from fastapi.testclient import TestClient
-from backend.main import app,GoldMine,SessionLocal,now
+from backend.main import app,GoldMine,SessionLocal,now,gold_mine_upgrade_crystal_cost
 import uuid
 from sqlalchemy import select
 
@@ -69,3 +69,13 @@ def test_five_gold_mines_accrue_offline_using_server_time():
  assert all(m['days_accrued']==2 and m['coins_awarded']==60 for m in payload['mines'])
  final=client.get('/v1/player/state',headers=h).json()
  assert final['resources']['coins']==800
+
+
+def test_gold_mine_upgrade_crystal_cost_schedule():
+ expected=[15,35,50,70,90,120,150,170,200,220,240,260,300,310,320]
+ assert [gold_mine_upgrade_crystal_cost(level) for level in range(1,16)]==expected
+ assert gold_mine_upgrade_crystal_cost(16) is None
+ h=account()
+ state=client.get('/v1/player/state',headers=h)
+ assert state.status_code==200
+ assert all(m['next_upgrade_crystals']==15 for m in state.json()['gold_mines'])
