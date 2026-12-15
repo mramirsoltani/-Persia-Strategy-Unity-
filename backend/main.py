@@ -121,6 +121,7 @@ ensure_player_columns()
 
 app=FastAPI(title="Persia Strategy API",version="0.3.0")
 auth=HTTPBearer(auto_error=False)
+SILVER_COMMANDER_CARD_PRICE_COINS=350
 ITEMS={"silver_commander_card":{"kind":"commander_card","amount":1,"price":SILVER_COMMANDER_CARD_PRICE_COINS},"wood_crate":{"kind":"bundle","resource":"wood","amount":500,"price":90},"stone_crate":{"kind":"bundle","resource":"stone","amount":350,"price":110},"iron_crate":{"kind":"bundle","resource":"iron","amount":200,"price":150},"food_crate":{"kind":"bundle","resource":"food","amount":600,"price":85},"peace_8":{"kind":"shield","hours":8,"price":120},"peace_12":{"kind":"shield","hours":12,"price":165},"peace_24":{"kind":"shield","hours":24,"price":300},"peace_48":{"kind":"shield","hours":48,"price":560},"peace_72":{"kind":"shield","hours":72,"price":800}}
 
 DAILY_LOGIN_VIP_POINTS=300
@@ -140,7 +141,6 @@ COMMANDER_CATALOG=(
 COMMANDER_CARDS_TO_UNLOCK=10
 COMMANDER_STAR_CARD_COSTS=(20,30,40,50,60)
 FIRST_FEATHER_CARD_COST=70
-SILVER_COMMANDER_CARD_PRICE_COINS=350
 
 class Credentials(BaseModel):
  email:EmailStr
