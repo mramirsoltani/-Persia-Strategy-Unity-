@@ -38,6 +38,8 @@ def test_purchase_open_and_idempotency():
 
 def test_manual_gold_card_claim_is_one_card_and_uses_rolling_24_hours():
  h=account()
+ before=client.get('/v1/player/state',headers=h).json()
+ assert before['daily_free_gold_card']['available'] is True
  h['Idempotency-Key']='manual-card-claim-1'
  first=client.post('/v1/events/daily-commander-cards/claim',headers=h)
  assert first.status_code==200
