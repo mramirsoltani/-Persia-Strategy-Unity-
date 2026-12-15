@@ -312,7 +312,7 @@ def upgrade_gold_mine(slot:int,key:str=Header(alias="Idempotency-Key"),p:Player=
    raise HTTPException(400,"Not enough crystals")
   # Settle completed production at the old level before changing its rate.
   production=collect_gold_mine_production(db,p)
-  mine.last_paid_at=now()  # fractional day remainder is reset at upgrade time
+  # Keep the fractional production remainder; the next full day pays at the new level.
   p.crystals-=cost
   mine.level+=1
   result={"ok":True,"slot":mine.slot,"level":mine.level,"crystals_spent":cost,"crystals_remaining":p.crystals,"old_level_production":production["coins_awarded"],"daily_coins":gold_mine_daily_rate(mine.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(mine.level),"state":state(db,p)}
