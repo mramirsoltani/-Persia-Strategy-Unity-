@@ -36,6 +36,20 @@ def test_purchase_open_and_idempotency():
  c=client.post('/v1/inventory/open',json={'item_code':'wood_crate'},headers=h)
  assert c.status_code==200 and c.json()['state']['resources']['wood']==500
 
+def test_daily_commander_card_event_grants_exact_rewards_once_per_utc_day():
+ h=account()
+ first=client.post('/v1/events/daily-commander-cards/claim',headers=h)
+ second=client.post('/v1/events/daily-commander-cards/claim',headers=h)
+ assert first.status_code==200 and second.status_code==200
+ assert first.json()==second.json()
+ assert first.json()['rewards']=={'gold_commander_card':2,'silver_commander_card':5}
+ assert first.json()['inventory']['gold_commander_card']==2
+ assert first.json()['inventory']['silver_commander_card']==5
+ state=client.get('/v1/player/state',headers=h).json()
+ assert state['inventory']['gold_commander_card']==2
+ assert state['inventory']['silver_commander_card']==5
+
+
 def test_daily_login_vip_claim_is_once_per_server_day():
  h=account()
  first=client.post('/v1/player/daily-login',headers=h)
