@@ -1,22 +1,39 @@
 import os,sys
+from datetime import timedelta
 sys.path.insert(0,os.path.dirname(os.path.dirname(__file__)))
 from fastapi.testclient import TestClient
-from backend.main import app
+from backend.main import app,GoldMine,SessionLocal,now
 import uuid
+from sqlalchemy import select
+
 client=TestClient(app)
+
 def account():
- email=f'{uuid.uuid4().hex}@example.com'; password='Persia-test-password-2026'
- r=client.post('/v1/auth/register',json={'email':email,'password':password}); assert r.status_code==201
+ email=f'{uuid.uuid4().hex}@example.com'
+ password='Persia-test-password-2026'
+ r=client.post('/v1/auth/register',json={'email':email,'password':password})
+ assert r.status_code==201
  return {'Authorization':'Bearer '+r.json()['access_token']}
+
 def test_health():
- r=client.get('/health'); assert r.status_code==200 and r.json()['status']=='ok'
+ r=client.get('/health')
+ assert r.status_code==200 and r.json()['status']=='ok'
+
 def test_register_and_state():
- h=account(); r=client.get('/v1/player/state',headers=h); assert r.status_code==200 and r.json()['resources']['coins']==500
+ h=account()
+ r=client.get('/v1/player/state',headers=h)
+ assert r.status_code==200 and r.json()['resources']['coins']==500
+ assert len(r.json()['gold_mines'])==5
+ assert all(m['level']==1 and m['daily_coins']==30 for m in r.json()['gold_mines'])
+
 def test_purchase_open_and_idempotency():
- h=account(); h['Idempotency-Key']='purchase-one'
- a=client.post('/v1/market/buy',json={'item_code':'wood_crate'},headers=h); b=client.post('/v1/market/buy',json={'item_code':'wood_crate'},headers=h)
+ h=account()
+ h['Idempotency-Key']='purchase-one'
+ a=client.post('/v1/market/buy',json={'item_code':'wood_crate'},headers=h)
+ b=client.post('/v1/market/buy',json={'item_code':'wood_crate'},headers=h)
  assert a.status_code==200 and a.json()==b.json() and a.json()['state']['resources']['coins']==410
- h['Idempotency-Key']='open-one'; c=client.post('/v1/inventory/open',json={'item_code':'wood_crate'},headers=h)
+ h['Idempotency-Key']='open-one'
+ c=client.post('/v1/inventory/open',json={'item_code':'wood_crate'},headers=h)
  assert c.status_code==200 and c.json()['state']['resources']['wood']==500
 
 def test_daily_login_vip_claim_is_once_per_server_day():
@@ -30,3 +47,25 @@ def test_daily_login_vip_claim_is_once_per_server_day():
  state=client.get('/v1/player/state',headers=h)
  assert state.status_code==200
  assert state.json()['vip']['points']==300
+
+def test_five_gold_mines_accrue_offline_using_server_time():
+ h=account()
+ state=client.get('/v1/player/state',headers=h).json()
+ player_id=state['player_id']
+ db=SessionLocal()
+ try:
+  mines=db.scalars(select(GoldMine).where(GoldMine.player_id==player_id)).all()
+  assert len(mines)==5
+  for mine in mines:
+   mine.last_paid_at=now()-timedelta(days=2)
+  db.commit()
+ finally:
+  db.close()
+ claim=client.post('/v1/player/daily-login',headers=h)
+ assert claim.status_code==200
+ payload=claim.json()['gold_mine_production']
+ assert payload['coins_awarded']==300
+ assert len(payload['mines'])==5
+ assert all(m['days_accrued']==2 and m['coins_awarded']==60 for m in payload['mines'])
+ final=client.get('/v1/player/state',headers=h).json()
+ assert final['resources']['coins']==800
