@@ -318,6 +318,15 @@ def prior(db,uid,key):
  if not key or len(key)>80: raise HTTPException(400,"Valid Idempotency-Key header required")
  return db.scalar(select(Operation).where(Operation.player_id==uid,Operation.key==key))
 
+def ensure_operation_match(old,kind,item_code=None):
+ if old.kind!=kind:
+  raise HTTPException(409,"Idempotency key was already used for a different operation")
+ if item_code is not None:
+  recorded=old.result.get("item_code",old.result.get("opened"))
+  # Legacy shield results did not record the consumed item; preserve same-kind retries.
+  if recorded is not None and recorded!=item_code:
+   raise HTTPException(409,"Idempotency key was already used for a different item")
+
 def commander_prior(db,uid,key,kind,commander_id):
  old=prior(db,uid,key)
  if old and (old.kind!=kind or old.result.get("commander_id")!=commander_id):
@@ -621,10 +630,15 @@ def run_item(body,kind,key,p,db):
  item=ITEMS.get(body.item_code)
  if not item or item["kind"]!=kind: raise HTTPException(400,"Invalid item type")
  old=prior(db,p.id,key)
- if old: return old.result
+ if old:
+  ensure_operation_match(old,kind,body.item_code)
+  return old.result
  try:
   p=lock_player(db,p.id); old=prior(db,p.id,key)
-  if old: db.rollback(); return old.result
+  if old:
+   db.rollback()
+   ensure_operation_match(old,kind,body.item_code)
+   return old.result
   row=db.scalar(select(Inventory).where(Inventory.player_id==p.id,Inventory.code==body.item_code))
   if not row or row.qty<1: raise HTTPException(400,"Item not in inventory")
   row.qty-=1
@@ -635,7 +649,7 @@ def run_item(body,kind,key,p,db):
    sh=p.shield_until
    if sh and sh.tzinfo is None: sh=sh.replace(tzinfo=timezone.utc)
    start=sh if sh and sh>now() else now(); p.shield_until=start+timedelta(hours=item["hours"])
-   result={"ok":True,"shield_until":p.shield_until.isoformat(),"state":state(db,p)}
+   result={"ok":True,"item_code":body.item_code,"shield_until":p.shield_until.isoformat(),"state":state(db,p)}
   db.add(Operation(player_id=p.id,key=key,kind=kind,result=result)); db.commit(); return result
  except HTTPException: db.rollback(); raise
  except Exception: db.rollback(); raise HTTPException(409,"Conflict; retry with same idempotency key")
@@ -645,10 +659,15 @@ def buy(body:ItemRequest,key:str=Header(alias="Idempotency-Key"),p:Player=Depend
  item=ITEMS.get(body.item_code)
  if not item: raise HTTPException(404,"Unknown item")
  old=prior(db,p.id,key)
- if old: return old.result
+ if old:
+  ensure_operation_match(old,"buy",body.item_code)
+  return old.result
  try:
   p=lock_player(db,p.id); old=prior(db,p.id,key)
-  if old: db.rollback(); return old.result
+  if old:
+   db.rollback()
+   ensure_operation_match(old,"buy",body.item_code)
+   return old.result
   if p.coins<item["price"]: raise HTTPException(400,"Not enough coins")
   p.coins-=item["price"]; row=db.scalar(select(Inventory).where(Inventory.player_id==p.id,Inventory.code==body.item_code))
   if not row: row=Inventory(player_id=p.id,code=body.item_code,qty=0); db.add(row)
