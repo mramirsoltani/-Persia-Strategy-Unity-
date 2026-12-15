@@ -132,6 +132,7 @@ SILVER_COMMANDER_CARD_PRICE_COINS=350
 ITEMS={"silver_commander_card":{"kind":"commander_card","amount":1,"price":SILVER_COMMANDER_CARD_PRICE_COINS},"wood_crate":{"kind":"bundle","resource":"wood","amount":500,"price":90},"stone_crate":{"kind":"bundle","resource":"stone","amount":350,"price":110},"iron_crate":{"kind":"bundle","resource":"iron","amount":200,"price":150},"food_crate":{"kind":"bundle","resource":"food","amount":600,"price":85},"peace_8":{"kind":"shield","hours":8,"price":120},"peace_12":{"kind":"shield","hours":12,"price":165},"peace_24":{"kind":"shield","hours":24,"price":300},"peace_48":{"kind":"shield","hours":48,"price":560},"peace_72":{"kind":"shield","hours":72,"price":800}}
 
 DAILY_LOGIN_VIP_POINTS=300
+MAX_CASTLE_LEVEL=30
 GOLD_MINE_COUNT=5
 GOLD_MINE_LEVEL_ONE_DAILY_COINS=30
 GOLD_MINE_DAILY_INCREASE_PER_LEVEL=35
