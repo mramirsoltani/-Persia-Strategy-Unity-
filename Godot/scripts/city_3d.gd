@@ -47,8 +47,33 @@ var slot_markers: Array[Node3D] = []
 var selected_plot := Vector3.ZERO
 var has_selected_plot := false
 var selected_building: Node3D
+## GLB cache: kind -> PackedScene (loaded once)
+var _model_cache: Dictionary = {}
+const MODEL_DIR := "res://assets/models/"
+## Per-kind scale for mobile readability (citadel landmark larger)
+const MODEL_SCALE := {
+	"citadel": 1.55,
+	"tower": 0.95,
+	"spy_tower": 0.9,
+	"gate": 0.95,
+	"barracks": 0.88,
+	"market": 0.9,
+	"storehouse": 0.85,
+	"academy": 0.9,
+	"lumber": 0.82,
+	"farm": 0.82,
+	"well": 0.75,
+	"gold_mine": 0.85,
+	"silver_mine": 0.85,
+	"iron_mine": 0.85,
+}
+## Fallback filename if kind name differs on disk
+const MODEL_ALIAS := {
+	"mine": "iron_mine",
+}
 
 func _ready() -> void:
+	_preload_common_models()
 	_build_world()
 	_build_camera()
 	_build_hud()
@@ -56,6 +81,11 @@ func _ready() -> void:
 	_setup_build_slots()
 	_refresh_hud()
 	set_process(true)
+
+func _preload_common_models() -> void:
+	# Warm cache for buildings used in the opening city (avoids hitch on first spawn)
+	for k in ["citadel", "barracks", "tower", "storehouse", "market", "gate", "lumber", "farm", "well", "iron_mine"]:
+		_get_cached_model(k)
 
 func _process(delta: float) -> void:
 	elapsed += delta
@@ -209,16 +239,40 @@ func _create_building(kind: String, pos: Vector3, level: int) -> Node3D:
 	_refresh_build_slots()
 	return root
 
+func _resolve_model_path(kind: String) -> String:
+	var key := str(MODEL_ALIAS.get(kind, kind))
+	return MODEL_DIR + key + ".glb"
+
+func _get_cached_model(kind: String) -> PackedScene:
+	var key := str(MODEL_ALIAS.get(kind, kind))
+	if _model_cache.has(key):
+		return _model_cache[key]
+	var path := MODEL_DIR + key + ".glb"
+	if not ResourceLoader.exists(path):
+		return null
+	var packed := load(path) as PackedScene
+	if packed != null:
+		_model_cache[key] = packed
+	return packed
+
+func _model_scale_for(kind: String) -> float:
+	return float(MODEL_SCALE.get(kind, 0.82))
+
 func _building_model(root: Node3D, kind: String, level: int) -> void:
-	var path := "res://assets/models/" + kind + ".glb"
-	if ResourceLoader.exists(path):
-		var packed := load(path) as PackedScene
-		if packed:
-			var inst := packed.instantiate() as Node3D
-			if inst:
-				inst.scale = Vector3.ONE * (1.52 if kind == "citadel" else 0.82)
-				root.add_child(inst)
-				return
+	# 1) Try cached GLB (one disk load per kind for the whole session)
+	var packed := _get_cached_model(kind)
+	if packed != null:
+		var inst := packed.instantiate() as Node3D
+		if inst != null:
+			var s := _model_scale_for(kind)
+			s *= 1.0 + minf(0.12, float(level - 1) * 0.008)
+			inst.scale = Vector3.ONE * s
+			inst.position = Vector3(0, 0.02, 0)
+			root.add_child(inst)
+			if level >= 12:
+				_box(root, Vector3(0, 2.4 * s, 0), Vector3(2.6 * s, 0.08, 2.6 * s), TURQUOISE, "LevelBand")
+			return
+	# 2) Procedural fallback
 	var h := 1.0 + float(level) * 0.045
 	var fp := 2.2 + float(level) * 0.025
 	var tier := WOOD if level <= 3 else (STONE if level <= 11 else STONE_LIGHT)
