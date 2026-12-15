@@ -1,5 +1,6 @@
 from __future__ import annotations
 import base64,hashlib,hmac,json,os,secrets,time,uuid,math
+from collections import Counter
 from datetime import datetime,timedelta,timezone
 from typing import Any
 from fastapi import FastAPI,Depends,Header,HTTPException
@@ -475,6 +476,9 @@ def get_city_layout(p:Player=Depends(player_dep)):
  return {"buildings":p.city_layout or [],"max_buildings":CITY_LAYOUT_MAX_BUILDINGS}
 
 
+def city_building_inventory(buildings:list[dict[str,Any]])->Counter:
+ return Counter((entry["kind"],entry["level"]) for entry in buildings)
+
 @app.put("/v1/city/layout")
 def save_city_layout(body:CityLayoutRequest,p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
  # This endpoint persists presentation/layout metadata only. It never accepts resources,
@@ -482,6 +486,14 @@ def save_city_layout(body:CityLayoutRequest,p:Player=Depends(player_dep),db:Sess
  normalized=validate_city_layout(body.buildings)
  try:
   locked=lock_player(db,p.id)
+  current=locked.city_layout or []
+  if not current:
+   if any(entry["level"]!=1 for entry in normalized):
+    raise HTTPException(422,"A new city layout must start with level-one buildings")
+   if sum(1 for entry in normalized if entry["kind"]=="gold_mine")!=GOLD_MINE_COUNT:
+    raise HTTPException(422,"A new city must contain exactly five gold mines")
+  elif city_building_inventory(current)!=city_building_inventory(normalized):
+   raise HTTPException(409,"Building creation, removal, and upgrades require their server-authoritative actions")
   locked.city_layout=normalized
   db.commit()
   return {"ok":True,"buildings":locked.city_layout,"max_buildings":CITY_LAYOUT_MAX_BUILDINGS}
@@ -663,6 +675,11 @@ def upgrade_gold_mine(slot:int,key:str=Header(alias="Idempotency-Key"),p:Player=
   # Keep the fractional production remainder; the next full day pays at the new level.
   p.crystals-=cost
   mine.level+=1
+  # Keep the presentation snapshot aligned with the authoritative GoldMine row.
+  gold_mine_entries=[entry for entry in (p.city_layout or []) if entry.get("kind")=="gold_mine"]
+  if len(gold_mine_entries)==GOLD_MINE_COUNT:
+   gold_mine_entries[slot-1]["level"]=mine.level
+   p.city_layout=list(p.city_layout)
   result={"ok":True,"slot":mine.slot,"level":mine.level,"crystals_spent":cost,"crystals_remaining":p.crystals,"old_level_production":production["coins_awarded"],"daily_coins":gold_mine_daily_rate(mine.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(mine.level),"state":state(db,p)}
   db.add(Operation(player_id=p.id,key=key,kind="gold_mine_upgrade",result=result))
   db.commit()
