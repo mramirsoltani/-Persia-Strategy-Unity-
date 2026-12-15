@@ -136,12 +136,16 @@ def legion_state(db:Session,p:Player)->dict[str,Any]:
  researches=ensure_legion_researches(db,p.id)
  research_data=[]
  unlocked=1
+ previous_completed=True
  for research in researches:
   required=LEGION_RESEARCH_CASTLE_REQUIREMENTS[research.slot]
-  if research.completed: unlocked+=1
-  research_data.append({"slot":research.slot,"required_castle_level":required,"available":p.castle_level>=required and not research.completed,"completed":research.completed})
- vip_bonus=p.vip_level>=8
- if vip_bonus: unlocked+=1
+  available=p.castle_level>=required and previous_completed and not research.completed
+  research_data.append({"slot":research.slot,"required_castle_level":required,"available":available,"completed":research.completed})
+  if research.completed and previous_completed:
+   unlocked+=1
+  previous_completed=previous_completed and research.completed
+ vip_bonus=p.vip_level>=8 and unlocked==4
+ if vip_bonus: unlocked=5
  return {"base_legions":1,"researches":research_data,"vip_8_bonus_unlocked":vip_bonus,"max_active_legions":unlocked}
 
 def ensure_gold_mines(db:Session,player_id:str,created_at:datetime|None=None)->list[GoldMine]:
