@@ -18,7 +18,7 @@ const MAX_RESOURCE_NODE_LEVEL: int = 10
 const CITY_SHARD_TARGET_CAPACITY: int = 2000
 
 ## Free workers by castle level. At castle 25+, 40 is the neutral build-time baseline.
-const WORKER_BASE_BY_CASTLE_LEVEL: Dictionary = {
+const FREE_WORKERS_BY_CASTLE_LEVEL: Dictionary = {
 	1: 10, 2: 10, 3: 10, 4: 10,
 	5: 12, 6: 14, 7: 16, 8: 18, 9: 20, 10: 22,
 	11: 24, 12: 26, 13: 28, 14: 29, 15: 30,
@@ -109,7 +109,7 @@ const BUILDING_VISUAL_ERAS: Array[Dictionary] = [
 
 static func free_workers_for_castle_level(castle_level: int) -> int:
 	var level: int = clampi(castle_level, 1, MAX_CASTLE_LEVEL)
-	return int(WORKER_BASE_BY_CASTLE_LEVEL[level])
+	return int(FREE_WORKERS_BY_CASTLE_LEVEL[level])
 
 static func base_workers_for_castle_level(castle_level: int) -> int:
 	return mini(40, free_workers_for_castle_level(castle_level))
