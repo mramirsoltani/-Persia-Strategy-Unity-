@@ -405,7 +405,7 @@ def claim_daily_commander_cards(p:Player=Depends(player_dep),db:Session=Depends(
 
 @app.get("/v1/commanders")
 def get_commanders(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
- payload={"commanders":commander_state(db,p),"active_commander_slots":5}
+ payload={"commanders":commander_state(db,p),"active_commander_slots":None,"active_commander_slots_status":"awaiting_design"}
  db.commit()
  return payload
 
