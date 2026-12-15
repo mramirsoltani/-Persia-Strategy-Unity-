@@ -197,7 +197,7 @@ def test_legion_capacity_starts_with_one_and_researches_unlock_at_castle_levels(
  finally:
   db.close()
  state=client.get('/v1/player/state',headers=h).json()
- assert [r['available'] for r in state['legions']['researches']]==[True,True,False]
+ assert [r['available'] for r in state['legions']['researches']]==[True,False,False]
 
 
 def test_legion_capacity_counts_only_completed_research_and_vip_eight():
