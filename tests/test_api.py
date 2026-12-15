@@ -315,6 +315,10 @@ def test_commander_catalog_and_unlock_requires_ten_cards():
  assert {c['commander_name'] for c in commanders}=={'رستم','سورنا','آریوبرزن','بابک خرمدین'}
  assert {c['commander_name']:c['troop_class'] for c in commanders}=={'رستم':'infantry','سورنا':'cavalry','آریوبرزن':'archers','بابک خرمدین':'war_machines'}
  assert all(c['rank']=='S' and not c['unlocked'] for c in commanders)
+ assert all(c['identity_hidden'] is True for c in commanders)
+ assert all(c['display_name']=='فرمانده ناشناس' for c in commanders)
+ assert all(c['troop_class']=='unknown' and c['rank']=='unknown' for c in commanders)
+ assert all(c['portrait_key']=='commanders/unknown_silhouette' for c in commanders)
  player_id=client.get('/v1/player/state',headers=h).json()['player_id']
  db=SessionLocal()
  try:
@@ -340,6 +344,12 @@ def test_commander_catalog_and_unlock_requires_ten_cards():
  assert first.json()['cards_spent']==10
  assert first.json()['commander']['unlocked'] is True
  assert first.json()['commander']['cards']==0
+ unlocked_state=client.get('/v1/commanders',headers=h).json()['commanders']
+ rustam=next(c for c in unlocked_state if c['commander_id']=='s_rustam')
+ assert rustam['identity_hidden'] is False
+ assert rustam['display_name']=='رستم'
+ assert rustam['troop_class']=='infantry' and rustam['rank']=='S'
+ assert rustam['portrait_key']=='commanders/s_rustam'
  h['Idempotency-Key']='commander-unlock-exact'
  reused_for_other=client.post('/v1/commanders/s_ariobarzan/unlock',headers=h)
  assert reused_for_other.status_code==409
