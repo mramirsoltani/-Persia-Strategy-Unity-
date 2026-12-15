@@ -8,6 +8,7 @@ const RULES = preload("res://scripts/game_rules.gd")
 const BUILDING_COSTS := {
 	"lumber": {"name":"چوب‌بری", "wood":0, "stone":0},
 	"farm": {"name":"مزرعه غذا", "wood":80, "stone":25},
+	"military_tent": {"name":"چادر نظامی", "wood":95, "stone":20},
 	"gold_mine": {"name":"معدن طلا", "wood":180, "stone":160},
 	"silver_mine": {"name":"معدن نقره", "wood":145, "stone":120},
 	"iron_mine": {"name":"معدن آهن", "wood":120, "stone":105},
@@ -34,6 +35,7 @@ var water := 300
 var coins := 450
 var iron := 0
 var silver := 0
+var castle_level := 1
 var rare_gold := 3
 var troops := 8
 var buildings: Array[Node3D] = []
@@ -81,6 +83,7 @@ const MODEL_SCALE := {
 	"academy": 0.9,
 	"lumber": 0.82,
 	"farm": 0.82,
+	"military_tent": 0.78,
 	"well": 0.75,
 	"gold_mine": 0.85,
 	"silver_mine": 0.85,
@@ -161,17 +164,45 @@ func _build_world() -> void:
 	_make_wall_ring()
 
 func _make_wall_ring() -> void:
+	var wall_root := Node3D.new()
+	wall_root.name = "CastleWalls"
+	add_child(wall_root)
 	var c := Vector3(5, 0, -5)
 	var half := 12.0
-	_box(self, c + Vector3(0, 1.2, -half), Vector3(half * 2 + 2, 2.4, 1.2), STONE, "WallN")
-	_box(self, c + Vector3(0, 1.2, half), Vector3(half * 2 + 2, 2.4, 1.2), STONE, "WallS")
-	_box(self, c + Vector3(-half, 1.2, 0), Vector3(1.2, 2.4, half * 2), STONE, "WallW")
-	_box(self, c + Vector3(half, 1.2, 0), Vector3(1.2, 2.4, half * 2), STONE, "WallE")
+	var wall_color := Color("#a87955") if castle_level <= 5 else (Color("#8d8170") if castle_level <= 10 else (Color("#b0a58f") if castle_level <= 15 else (Color("#d0c5ae") if castle_level <= 20 else (Color("#b7b7a6") if castle_level <= 25 else Color("#d8c69e")))))
+	var trim_color := Color("#70503b") if castle_level <= 5 else (Color("#77736a") if castle_level <= 15 else Color("#23858a"))
+	var wall_height := 2.0 + float(castle_level) * 0.075
+	var wall_width := 1.15 + float(castle_level) * 0.012
+	_box(wall_root, c + Vector3(0, wall_height * 0.5, -half), Vector3(half * 2 + 2, wall_height, wall_width), wall_color, "WallN")
+	_box(wall_root, c + Vector3(0, wall_height * 0.5, half), Vector3(half * 2 + 2, wall_height, wall_width), wall_color, "WallS")
+	_box(wall_root, c + Vector3(-half, wall_height * 0.5, 0), Vector3(wall_width, wall_height, half * 2), wall_color, "WallW")
+	_box(wall_root, c + Vector3(half, wall_height * 0.5, 0), Vector3(wall_width, wall_height, half * 2), wall_color, "WallE")
+	# Repeating merlons and stone bands make the wall silhouette visibly evolve by castle tier.
+	var merlon_count := 8 + int(castle_level / 3)
+	for i in range(merlon_count):
+		var t := -half + 1.4 + float(i) * ((half * 2 - 2.8) / maxf(1.0, float(merlon_count - 1)))
+		for side in [-1.0, 1.0]:
+			_box(wall_root, c + Vector3(t, wall_height + 0.22, side * half), Vector3(0.62, 0.48, wall_width + 0.12), trim_color, "WallMerlon")
+			_box(wall_root, c + Vector3(side * half, wall_height + 0.22, t), Vector3(wall_width + 0.12, 0.48, 0.62), trim_color, "WallMerlon")
 	for corner in [Vector3(-half, 0, -half), Vector3(half, 0, -half), Vector3(-half, 0, half), Vector3(half, 0, half)]:
-		_cylinder(self, c + corner + Vector3(0, 1.5, 0), 0.9, 3.0, STONE_LIGHT, 12)
-		_dome(self, c + corner + Vector3(0, 3.2, 0), 0.7, TURQUOISE)
-	_box(self, c + Vector3(0, 1.0, half), Vector3(3.5, 2.0, 1.6), STONE_LIGHT, "MainGate")
-	_box(self, c + Vector3(0, 0.7, half + 0.3), Vector3(2.0, 1.4, 0.2), DARK, "GateDoor")
+		var tower_height := wall_height + 1.25 + float(castle_level) * 0.035
+		_cylinder(wall_root, c + corner + Vector3(0, tower_height * 0.5, 0), 1.05 + float(castle_level) * 0.012, tower_height, wall_color, 16)
+		_cylinder(wall_root, c + corner + Vector3(0, tower_height + 0.12, 0), 1.18, 0.24, trim_color, 16)
+		_dome(wall_root, c + corner + Vector3(0, tower_height + 0.85, 0), 0.82, TURQUOISE if castle_level >= 16 else trim_color)
+		if castle_level >= 21:
+			_cylinder(wall_root, c + corner + Vector3(0, tower_height * 0.62, 0), 1.12, 0.18, GOLD, 16)
+	_box(wall_root, c + Vector3(0, wall_height * 0.5, half), Vector3(4.6, wall_height + 0.2, 2.0), trim_color, "MainGate")
+	_box(wall_root, c + Vector3(0, wall_height * 0.42, half + 0.72), Vector3(2.2, wall_height * 0.84, 0.18), DARK, "GateDoor")
+	_box(wall_root, c + Vector3(0, wall_height + 0.32, half), Vector3(5.0, 0.24, 2.2), wall_color.lightened(0.12), "GateCrown")
+	if castle_level >= 16:
+		_box(wall_root, c + Vector3(0, wall_height * 0.72, half + 0.86), Vector3(2.5, 0.12, 0.08), GOLD, "GateRoyalBand")
+
+func set_castle_level(value: int) -> void:
+	castle_level = clampi(value, 1, RULES.MAX_CASTLE_LEVEL)
+	for child in get_children():
+		if child.name == "CastleWalls":
+			child.queue_free()
+	_make_wall_ring()
 
 func _build_camera() -> void:
 	camera_pivot = Node3D.new()
@@ -433,10 +464,10 @@ func _on_world_map_action(target_type: String, target_id: String, action: String
 
 func _setup_build_slots() -> void:
 	var slots := [
-		Vector3(-5, 0, -14), Vector3(1, 0, -14), Vector3(9, 0, -14), Vector3(15, 0, -14),
-		Vector3(-5, 0, -8), Vector3(15, 0, -8), Vector3(15, 0, -1), Vector3(1, 0, 3),
-		Vector3(-20, 0, -12), Vector3(-26, 0, -12), Vector3(-20, 0, 9), Vector3(-26, 0, 9),
-		Vector3(-10, 0, 19), Vector3(2, 0, 19), Vector3(14, 0, 19), Vector3(8, 0, 25)
+		# Only production plots and military tents can be placed by the player.
+		Vector3(-20, 0, -12), Vector3(-26, 0, -12), Vector3(-20, 0, -5), Vector3(-26, 0, -5),
+		Vector3(-20, 0, 3), Vector3(-26, 0, 3), Vector3(-20, 0, 11), Vector3(-26, 0, 11),
+		Vector3(-10, 0, 19), Vector3(-2, 0, 22), Vector3(7, 0, 22), Vector3(15, 0, 19)
 	]
 	for pos in slots:
 		build_slot_positions.append(pos)
@@ -461,22 +492,31 @@ func _refresh_build_slots() -> void:
 			slot_markers[i].visible = not _building_near(build_slot_positions[i], 2.7)
 
 func _spawn_initial_city() -> void:
+	# Main city buildings are pre-placed and remain fixed; castle upgrades change the wall set only.
 	_create_building("citadel", Vector3(5, 0, -8), 1)
 	_create_building("barracks", Vector3(13, 0, -2), 1)
 	_create_building("tower", Vector3(-3, 0, -2), 1)
+	_create_building("spy_tower", Vector3(-3, 0, -12), 1)
 	_create_building("storehouse", Vector3(13, 0, -12), 1)
 	_create_building("market", Vector3(1, 0, 3), 1)
 	_create_building("gate", Vector3(5, 0, 8), 1)
+	_create_building("academy", Vector3(9, 0, 3), 1)
+	_create_building("well", Vector3(-3, 0, 3), 1)
+	_create_building("iron_mine", Vector3(9, 0, -8), 1)
+	_create_building("silver_mine", Vector3(1, 0, -14), 1)
+	# Five gold mines are fixed in the city layout; their level/production remains server-authoritative.
+	_create_building("gold_mine", Vector3(-5, 0, -14), 1, 1)
+	_create_building("gold_mine", Vector3(5, 0, -14), 1, 2)
+	_create_building("gold_mine", Vector3(9, 0, -14), 1, 3)
+	_create_building("gold_mine", Vector3(15, 0, -8), 1, 4)
+	_create_building("gold_mine", Vector3(15, 0, 3), 1, 5)
+	# Only these outer plots are intended for player placement.
 	_create_building("lumber", Vector3(-20, 0, -5), 1)
 	_create_building("farm", Vector3(-20, 0, 2), 1)
-	_create_building("well", Vector3(-26, 0, 2), 1)
-	_create_building("iron_mine", Vector3(-26, 0, -5), 1)
-	# Five fixed gold-mine plots: each starts at level 1; production is server-authoritative.
-	_create_building("gold_mine", Vector3(-5, 0, -14), 1, 1)
-	_create_building("gold_mine", Vector3(1, 0, -14), 1, 2)
-	_create_building("gold_mine", Vector3(9, 0, -14), 1, 3)
-	_create_building("gold_mine", Vector3(15, 0, -14), 1, 4)
-	_create_building("gold_mine", Vector3(-5, 0, -8), 1, 5)
+	for i in range(6):
+		_create_building("military_tent", Vector3(-10.0 + float(i) * 4.0, 0, 25), 1)
+	for i in range(6):
+		soldiers.append(_make_soldier(Vector3(2.0 + float(i) * 0.45, 0, 1.0)))
 	for i in range(6):
 		soldiers.append(_make_soldier(Vector3(2.0 + float(i) * 0.45, 0, 1.0)))
 
@@ -680,6 +720,9 @@ func _gold_mine_count() -> int:
 			count += 1
 	return count
 
+func _is_player_placeable(kind: String) -> bool:
+	return kind in ["farm", "lumber", "military_tent"]
+
 func _show_build_menu(pos: Vector3) -> void:
 	if PersiaBackend.is_authenticated():
 		status_label.text = "ساخت آنلاین تا ثبت هزینه‌ها و API رسمی ساخت در سرور فعال نمی‌شود؛ منابع حساب شما دست‌نخورده می‌مانند."
@@ -689,7 +732,7 @@ func _show_build_menu(pos: Vector3) -> void:
 	var menu := PopupMenu.new()
 	var kinds: Array[String] = []
 	for kind in BUILDING_COSTS.keys():
-		if str(kind) == "gold_mine" and _gold_mine_count() >= 5:
+		if not _is_player_placeable(str(kind)):
 			continue
 		kinds.append(str(kind))
 		var data: Dictionary = BUILDING_COSTS[kind]
@@ -713,6 +756,10 @@ func _show_build_menu(pos: Vector3) -> void:
 	menu.popup_centered(Vector2i(520, min(620, 54 * kinds.size())))
 
 func _show_upgrade_menu(building: Node3D) -> void:
+	var selected_kind := str(building.get_meta("kind", ""))
+	if not _is_player_placeable(selected_kind) and selected_kind != "gold_mine":
+		status_label.text = "این ساختمان از ابتدا در شهر قرار دارد؛ فقط دیوارهای قلعه با ارتقای قلعه تغییر ظاهر می‌دهند."
+		return
 	if PersiaBackend.is_authenticated() and str(building.get_meta("kind", "")) != "gold_mine":
 		status_label.text = "ارتقای آنلاین این ساختمان تا تعریف هزینه و زمان رسمی در سرور غیرفعال است."
 		return
@@ -850,6 +897,8 @@ func _load_city() -> bool:
 		var kind := str(entry.get("kind", ""))
 		var raw_position: Variant = entry.get("position", [])
 		if (kind != "citadel" and not BUILDING_COSTS.has(kind)) or not (raw_position is Array) or raw_position.size() != 3:
+			continue
+		if kind != "citadel" and not _is_player_placeable(kind) and kind != "gold_mine":
 			continue
 		if kind == "gold_mine" and restored_gold_mines >= 5:
 			continue
