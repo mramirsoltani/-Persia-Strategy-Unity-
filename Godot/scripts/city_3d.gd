@@ -291,7 +291,7 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 		var inst := packed.instantiate() as Node3D
 		if inst != null:
 			var s := _model_scale_for(kind)
-			s *= 1.0 + minf(0.12, float(level - 1) * 0.008)
+			s *= 1.0 + minf(0.21, float(level - 1) * 0.012)
 			inst.scale = Vector3.ONE * s
 			inst.position = Vector3(0, 0.02, 0)
 			root.add_child(inst)
@@ -300,7 +300,9 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 	# 2) Procedural fallback
 	var h := 1.0 + float(level) * 0.045
 	var fp := 2.2 + float(level) * 0.025
-	var tier := WOOD if level <= 3 else (STONE if level <= 11 else STONE_LIGHT)
+	var adobe_tier := Color("#ad7850")
+	var royal_tier := Color("#d0c4a4")
+	var tier := WOOD if level <= 3 else (WOOD_LIGHT if level <= 6 else (adobe_tier if level <= 8 else (STONE if level <= 11 else (STONE_LIGHT if level <= 13 else royal_tier))))
 	_box(root, Vector3(0, 0.12, 0), Vector3(fp, 0.24, fp), Color("#75664f"), "Found")
 	match kind:
 		"citadel":
@@ -348,7 +350,8 @@ func _add_level_details(root: Node3D, kind: String, level: int, s: float) -> voi
 	var turquoise := Color("#23858a")
 	var gold := Color("#c79a4d")
 	var footprint := 2.35 * s
-	var era_color := timber if level <= 6 else (adobe if level <= 8 else (limestone if level <= 11 else turquoise))
+	var finished_wood := Color("#b58a59")
+	var era_color := timber if level <= 3 else (finished_wood if level <= 6 else (adobe if level <= 8 else (limestone if level <= 11 else (turquoise if level <= 13 else gold))))
 	_box(root, Vector3(0, 0.22 * s, 0), Vector3(footprint * 2.15, 0.22 * s, footprint * 1.9), era_color, "UpgradePlinth")
 	if level <= 3:
 		for side in [-1.0, 1.0]:
