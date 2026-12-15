@@ -288,6 +288,12 @@ def prior(db,uid,key):
  if not key or len(key)>80: raise HTTPException(400,"Valid Idempotency-Key header required")
  return db.scalar(select(Operation).where(Operation.player_id==uid,Operation.key==key))
 
+def commander_prior(db,uid,key,kind,commander_id):
+ old=prior(db,uid,key)
+ if old and (old.kind!=kind or old.result.get("commander_id")!=commander_id):
+  raise HTTPException(409,"Idempotency key was already used for a different commander operation")
+ return old
+
 @app.get("/health")
 def health(): return {"status":"ok","server_time":now().isoformat()}
 
@@ -356,16 +362,13 @@ def get_commanders(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
 
 @app.post("/v1/commanders/{commander_id}/unlock")
 def unlock_commander(commander_id:str,key:str=Header(alias="Idempotency-Key"),p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
- old=prior(db,p.id,key)
- if old:
-  if old.kind!="commander_unlock": raise HTTPException(409,"Idempotency key was already used for another operation")
-  return old.result
+ old=commander_prior(db,p.id,key,"commander_unlock",commander_id)
+ if old: return old.result
  try:
   p=lock_player(db,p.id)
-  old=prior(db,p.id,key)
+  old=commander_prior(db,p.id,key,"commander_unlock",commander_id)
   if old:
    db.rollback()
-   if old.kind!="commander_unlock": raise HTTPException(409,"Idempotency key was already used for another operation")
    return old.result
   rows=ensure_commanders(db,p.id)
   commander=next((row for row in rows if row.commander_id==commander_id),None)
@@ -386,16 +389,13 @@ def unlock_commander(commander_id:str,key:str=Header(alias="Idempotency-Key"),p:
 
 @app.post("/v1/commanders/{commander_id}/upgrade-star")
 def upgrade_commander_star(commander_id:str,key:str=Header(alias="Idempotency-Key"),p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
- old=prior(db,p.id,key)
- if old:
-  if old.kind!="commander_star_upgrade": raise HTTPException(409,"Idempotency key was already used for another operation")
-  return old.result
+ old=commander_prior(db,p.id,key,"commander_star_upgrade",commander_id)
+ if old: return old.result
  try:
   p=lock_player(db,p.id)
-  old=prior(db,p.id,key)
+  old=commander_prior(db,p.id,key,"commander_star_upgrade",commander_id)
   if old:
    db.rollback()
-   if old.kind!="commander_star_upgrade": raise HTTPException(409,"Idempotency key was already used for another operation")
    return old.result
   rows=ensure_commanders(db,p.id)
   commander=next((row for row in rows if row.commander_id==commander_id),None)
@@ -418,16 +418,13 @@ def upgrade_commander_star(commander_id:str,key:str=Header(alias="Idempotency-Ke
 
 @app.post("/v1/commanders/{commander_id}/upgrade-feather")
 def upgrade_commander_feather(commander_id:str,key:str=Header(alias="Idempotency-Key"),p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
- old=prior(db,p.id,key)
- if old:
-  if old.kind!="commander_feather_upgrade": raise HTTPException(409,"Idempotency key was already used for another operation")
-  return old.result
+ old=commander_prior(db,p.id,key,"commander_feather_upgrade",commander_id)
+ if old: return old.result
  try:
   p=lock_player(db,p.id)
-  old=prior(db,p.id,key)
+  old=commander_prior(db,p.id,key,"commander_feather_upgrade",commander_id)
   if old:
    db.rollback()
-   if old.kind!="commander_feather_upgrade": raise HTTPException(409,"Idempotency key was already used for another operation")
    return old.result
   rows=ensure_commanders(db,p.id)
   commander=next((row for row in rows if row.commander_id==commander_id),None)
