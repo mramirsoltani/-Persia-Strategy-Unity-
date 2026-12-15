@@ -17,6 +17,20 @@ const MAX_STANDARD_BUILDING_LEVEL: int = 18
 const MAX_RESOURCE_NODE_LEVEL: int = 10
 const CITY_SHARD_TARGET_CAPACITY: int = 2000
 
+## Free workers by castle level. At castle 25+, 40 is the neutral build-time baseline.
+const WORKER_BASE_BY_CASTLE_LEVEL: Dictionary = {
+	1: 10, 2: 10, 3: 10, 4: 10,
+	5: 12, 6: 14, 7: 16, 8: 18, 9: 20, 10: 22,
+	11: 24, 12: 26, 13: 28, 14: 29, 15: 30,
+	16: 31, 17: 32, 18: 33, 19: 34, 20: 35,
+	21: 36, 22: 37, 23: 38, 24: 39, 25: 40,
+	26: 43, 27: 47, 28: 50, 29: 50, 30: 50,
+}
+const MAX_FREE_WORKERS: int = 50
+const WORKER_PACK_SIZE: int = 10
+const WORKER_TIME_CHANGE_PER_WORKER: float = 0.02
+const MIN_CONSTRUCTION_TIME_SECONDS: int = 1
+
 const LEGION_RESEARCH_UNLOCKS: Array[Dictionary] = [
 	{"legion": 2, "castle_level": 5, "research_id": "legion_2"},
 	{"legion": 3, "castle_level": 18, "research_id": "legion_3"},
@@ -92,6 +106,25 @@ const BUILDING_VISUAL_ERAS: Array[Dictionary] = [
 	{"from": 12, "to": 13, "material": "smooth_stone"},
 	{"from": 14, "to": 18, "material": "grand_stone"},
 ]
+
+static func base_workers_for_castle_level(castle_level: int) -> int:
+	var level: int = clampi(castle_level, 1, MAX_CASTLE_LEVEL)
+	return int(WORKER_BASE_BY_CASTLE_LEVEL[level])
+
+static func total_workers_for_castle_level(castle_level: int, bonus_workers: int = 0) -> int:
+	return base_workers_for_castle_level(castle_level) + maxi(0, bonus_workers)
+
+## Each worker below/above the castle's neutral baseline changes build time by 2%.
+static func construction_time_multiplier(castle_level: int, assigned_workers: int) -> float:
+	var baseline: int = base_workers_for_castle_level(castle_level)
+	var multiplier: float = 1.0 + float(baseline - maxi(0, assigned_workers)) * WORKER_TIME_CHANGE_PER_WORKER
+	return maxf(0.01, multiplier)
+
+static func construction_duration_seconds(base_duration_seconds: int, castle_level: int, assigned_workers: int) -> int:
+	if base_duration_seconds < 1:
+		return 0
+	var adjusted: int = ceili(float(base_duration_seconds) * construction_time_multiplier(castle_level, assigned_workers))
+	return maxi(MIN_CONSTRUCTION_TIME_SECONDS, adjusted)
 
 ## The server must call this with its own authoritative day key and persist the claim.
 static func daily_vip_reward_points() -> int:
