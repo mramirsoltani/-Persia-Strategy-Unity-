@@ -17,6 +17,8 @@ const BUILDING_COSTS := {
 	"market": {"name":"بازار", "wood":130, "stone":100},
 	"gate": {"name":"دروازه", "wood":110, "stone":145},
 	"tower": {"name":"برج دفاعی", "wood":100, "stone":110},
+	"spy_tower": {"name":"برج جاسوسی", "wood":0, "stone":0},
+	"silver_mine": {"name":"معدن نقره", "wood":0, "stone":0},
 	"storehouse": {"name":"انبار", "wood":85, "stone":55},
 	"academy": {"name":"دانشگاه", "wood":160, "stone":130},
 }
