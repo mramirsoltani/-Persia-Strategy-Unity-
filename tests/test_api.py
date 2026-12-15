@@ -145,3 +145,36 @@ def test_gold_mine_upgrade_preserves_partial_day_production_time():
   assert abs((persisted-started).total_seconds())<2
  finally:
   db.close()
+
+
+def test_gold_mine_upgrade_rejects_idempotency_key_used_by_market():
+ h=account()
+ h['Idempotency-Key']='shared-operation-key'
+ purchase=client.post('/v1/market/buy',json={'item_code':'wood_crate'},headers=h)
+ assert purchase.status_code==200
+ upgrade=client.post('/v1/gold-mines/1/upgrade',headers=h)
+ assert upgrade.status_code==409
+ state=client.get('/v1/player/state',headers=h).json()
+ assert state['gold_mines'][0]['level']==1
+ assert state['resources']['crystals']==0
+
+
+def test_gold_mine_upgrade_rejects_level_above_maximum():
+ h=account()
+ player_id=client.get('/v1/player/state',headers=h).json()['player_id']
+ db=SessionLocal()
+ try:
+  from backend.main import Player
+  player=db.get(Player,player_id)
+  player.crystals=1000
+  mine=db.scalar(select(GoldMine).where(GoldMine.player_id==player_id,GoldMine.slot==1))
+  mine.level=16
+  db.commit()
+ finally:
+  db.close()
+ h['Idempotency-Key']='mine-upgrade-at-cap'
+ response=client.post('/v1/gold-mines/1/upgrade',headers=h)
+ assert response.status_code==400
+ state=client.get('/v1/player/state',headers=h).json()
+ assert state['gold_mines'][0]['level']==16
+ assert state['resources']['crystals']==1000
