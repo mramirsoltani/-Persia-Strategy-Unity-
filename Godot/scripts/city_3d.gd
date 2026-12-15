@@ -416,6 +416,15 @@ func _try_select(screen_pos: Vector2) -> void:
 		return
 	var t := -from.y / dir.y
 	var hit := from + dir * t
+	# Buildings take priority over empty construction plots.
+	for building in buildings:
+		if not is_instance_valid(building):
+			continue
+		var radius := 2.8 if str(building.get_meta("kind", "")) == "citadel" else 1.9
+		if Vector2(hit.x - building.position.x, hit.z - building.position.z).length() < radius:
+			selected_building = building
+			_show_upgrade_menu(building)
+			return
 	for pos in build_slot_positions:
 		if Vector2(hit.x - pos.x, hit.z - pos.z).length() < 2.0 and not _building_near(pos, 2.5):
 			_show_build_menu(pos)
@@ -424,13 +433,54 @@ func _try_select(screen_pos: Vector2) -> void:
 func _show_build_menu(pos: Vector3) -> void:
 	selected_plot = pos
 	has_selected_plot = true
-	status_label.text = "ساخت در این قطعه"
-	if wood >= 80 and stone >= 25:
-		wood -= 80
-		stone -= 25
-		_create_building("farm", pos, 1)
-		status_label.text = "مزرعه ساخته شد"
+	var menu := PopupMenu.new()
+	var kinds: Array[String] = []
+	for kind in BUILDING_COSTS.keys():
+		kinds.append(str(kind))
+		var data: Dictionary = BUILDING_COSTS[kind]
+		menu.add_item("%s  |  چوب %d، سنگ %d" % [data.name, data.wood, data.stone], kinds.size() - 1)
+	menu.id_pressed.connect(func(id: int):
+		if id < 0 or id >= kinds.size():
+			return
+		var kind := kinds[id]
+		var cost: Dictionary = BUILDING_COSTS[kind]
+		if wood < int(cost.wood) or stone < int(cost.stone):
+			status_label.text = "منابع کافی برای ساخت این بنا ندارید."
+			return
+		wood -= int(cost.wood)
+		stone -= int(cost.stone)
+		_create_building(kind, selected_plot, 1)
+		status_label.text = "%s ساخته شد." % str(cost.name)
 		_refresh_hud()
+	)
+	add_child(menu)
+	menu.popup_centered(Vector2i(520, min(620, 54 * kinds.size())))
+
+func _show_upgrade_menu(building: Node3D) -> void:
+	var kind := str(building.get_meta("kind", ""))
+	var level := int(building.get_meta("level", 1))
+	if level >= 18:
+		status_label.text = "این ساختمان به بالاترین سطح رسیده است."
+		return
+	var wood_cost := 70 + level * 35
+	var stone_cost := 35 + level * 45
+	var menu := PopupMenu.new()
+	menu.add_item("ارتقای سطح %d به %d  |  چوب %d، سنگ %d" % [level, level + 1, wood_cost, stone_cost], 0)
+	menu.id_pressed.connect(func(_id: int):
+		if wood < wood_cost or stone < stone_cost:
+			status_label.text = "منابع کافی برای ارتقا ندارید."
+			return
+		wood -= wood_cost
+		stone -= stone_cost
+		building.set_meta("level", level + 1)
+		for child in building.get_children():
+			child.queue_free()
+		_building_model(building, kind, level + 1)
+		status_label.text = "%s به سطح %d ارتقا یافت." % [str(BUILDING_COSTS.get(kind, {}).get("name", kind)), level + 1]
+		_refresh_hud()
+	)
+	add_child(menu)
+	menu.popup_centered(Vector2i(500, 90))
 
 func _box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, _label: String) -> void:
 	var mi := MeshInstance3D.new()
