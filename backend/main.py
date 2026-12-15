@@ -121,7 +121,7 @@ ensure_player_columns()
 
 app=FastAPI(title="Persia Strategy API",version="0.3.0")
 auth=HTTPBearer(auto_error=False)
-ITEMS={"wood_crate":{"kind":"bundle","resource":"wood","amount":500,"price":90},"stone_crate":{"kind":"bundle","resource":"stone","amount":350,"price":110},"iron_crate":{"kind":"bundle","resource":"iron","amount":200,"price":150},"food_crate":{"kind":"bundle","resource":"food","amount":600,"price":85},"peace_8":{"kind":"shield","hours":8,"price":120},"peace_12":{"kind":"shield","hours":12,"price":165},"peace_24":{"kind":"shield","hours":24,"price":300},"peace_48":{"kind":"shield","hours":48,"price":560},"peace_72":{"kind":"shield","hours":72,"price":800}}
+ITEMS={"silver_commander_card":{"kind":"commander_card","amount":1,"price":SILVER_COMMANDER_CARD_PRICE_COINS},"wood_crate":{"kind":"bundle","resource":"wood","amount":500,"price":90},"stone_crate":{"kind":"bundle","resource":"stone","amount":350,"price":110},"iron_crate":{"kind":"bundle","resource":"iron","amount":200,"price":150},"food_crate":{"kind":"bundle","resource":"food","amount":600,"price":85},"peace_8":{"kind":"shield","hours":8,"price":120},"peace_12":{"kind":"shield","hours":12,"price":165},"peace_24":{"kind":"shield","hours":24,"price":300},"peace_48":{"kind":"shield","hours":48,"price":560},"peace_72":{"kind":"shield","hours":72,"price":800}}
 
 DAILY_LOGIN_VIP_POINTS=300
 GOLD_MINE_COUNT=5
@@ -140,6 +140,7 @@ COMMANDER_CATALOG=(
 COMMANDER_CARDS_TO_UNLOCK=10
 COMMANDER_STAR_CARD_COSTS=(20,30,40,50,60)
 FIRST_FEATHER_CARD_COST=70
+SILVER_COMMANDER_CARD_PRICE_COINS=350
 
 class Credentials(BaseModel):
  email:EmailStr
@@ -174,7 +175,7 @@ def ensure_troop_researches(db:Session,player_id:str)->list[TroopResearch]:
  by_class={row.troop_class:row for row in rows}
  for troop_class in TROOP_CLASSES:
   if troop_class not in by_class:
-   row=TroopResearch(player_id=player_id,troop_class=troop_class)
+   row=TroopResearch(player_id=player_id,troop_class=troop_class,attack_level=0,defense_level=0,hp_level=0)
    db.add(row); by_class[troop_class]=row
  return [by_class[name] for name in TROOP_CLASSES]
 
@@ -187,7 +188,7 @@ def ensure_commanders(db:Session,player_id:str)->list[Commander]:
  by_class={row.troop_class:row for row in rows}
  for commander_id,troop_class in COMMANDER_CATALOG:
   if troop_class not in by_class:
-   row=Commander(player_id=player_id,commander_id=commander_id,troop_class=troop_class,rank="S")
+   row=Commander(player_id=player_id,commander_id=commander_id,troop_class=troop_class,rank="S",cards=0,unlocked=False,stars=0,feather_level=0)
    db.add(row); by_class[troop_class]=row
  return [by_class[troop_class] for _,troop_class in COMMANDER_CATALOG]
 
