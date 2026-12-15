@@ -472,19 +472,21 @@ func _spawn_initial_city() -> void:
 	_create_building("well", Vector3(-26, 0, 2), 1)
 	_create_building("iron_mine", Vector3(-26, 0, -5), 1)
 	# Five fixed gold-mine plots: each starts at level 1; production is server-authoritative.
-	_create_building("gold_mine", Vector3(-5, 0, -14), 1)
-	_create_building("gold_mine", Vector3(1, 0, -14), 1)
-	_create_building("gold_mine", Vector3(9, 0, -14), 1)
-	_create_building("gold_mine", Vector3(15, 0, -14), 1)
-	_create_building("gold_mine", Vector3(-5, 0, -8), 1)
+	_create_building("gold_mine", Vector3(-5, 0, -14), 1, 1)
+	_create_building("gold_mine", Vector3(1, 0, -14), 1, 2)
+	_create_building("gold_mine", Vector3(9, 0, -14), 1, 3)
+	_create_building("gold_mine", Vector3(15, 0, -14), 1, 4)
+	_create_building("gold_mine", Vector3(-5, 0, -8), 1, 5)
 	for i in range(6):
 		soldiers.append(_make_soldier(Vector3(2.0 + float(i) * 0.45, 0, 1.0)))
 
-func _create_building(kind: String, pos: Vector3, level: int) -> Node3D:
+func _create_building(kind: String, pos: Vector3, level: int, gold_mine_slot: int = 0) -> Node3D:
 	var root := Node3D.new()
 	root.position = pos
 	root.set_meta("kind", kind)
 	root.set_meta("level", level)
+	if kind == "gold_mine" and gold_mine_slot >= 1 and gold_mine_slot <= 5:
+		root.set_meta("slot", gold_mine_slot)
 	add_child(root)
 	buildings.append(root)
 	_building_model(root, kind, level)
@@ -803,11 +805,14 @@ func _save_city() -> void:
 		if not is_instance_valid(building):
 			continue
 		var pos: Vector3 = building.position
-		snapshot.buildings.append({
+		var saved_building := {
 			"kind": str(building.get_meta("kind", "")),
 			"level": int(building.get_meta("level", 1)),
 			"position": [pos.x, pos.y, pos.z]
-		})
+		}
+		if saved_building["kind"] == "gold_mine":
+			saved_building["slot"] = int(building.get_meta("slot", 0))
+		snapshot.buildings.append(saved_building)
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
 		push_warning("Persia Strategy: could not open local save file.")
@@ -856,7 +861,10 @@ func _load_city() -> bool:
 			clampf(float(raw_position[1]), -5.0, 5.0),
 			clampf(float(raw_position[2]), -60.0, 60.0)
 		)
-		_create_building(kind, pos, level)
+		var gold_mine_slot := 0
+		if kind == "gold_mine":
+			gold_mine_slot = int(entry.get("slot", restored_gold_mines + 1))
+		_create_building(kind, pos, level, gold_mine_slot)
 		restored += 1
 		if kind == "gold_mine":
 			restored_gold_mines += 1
@@ -878,11 +886,14 @@ func _current_city_layout() -> Array:
 		if not is_instance_valid(building):
 			continue
 		var pos: Vector3 = building.position
-		snapshot.append({
+		var entry := {
 			"kind": str(building.get_meta("kind", "")),
 			"level": int(building.get_meta("level", 1)),
 			"position": [pos.x, pos.y, pos.z]
-		})
+		}
+		if entry["kind"] == "gold_mine":
+			entry["slot"] = int(building.get_meta("slot", 0))
+		snapshot.append(entry)
 	return snapshot
 
 func _apply_server_city_layout(entries: Array) -> bool:
@@ -901,7 +912,8 @@ func _apply_server_city_layout(entries: Array) -> bool:
 		if (kind != "citadel" and not BUILDING_COSTS.has(kind)) or not (raw_position is Array) or raw_position.size() != 3:
 			return false
 		var pos := Vector3(float(raw_position[0]), float(raw_position[1]), float(raw_position[2]))
-		_create_building(kind, pos, level)
+		var gold_mine_slot := int(entry.get("slot", 0)) if kind == "gold_mine" else 0
+		_create_building(kind, pos, level, gold_mine_slot)
 	_refresh_build_slots()
 	_save_city()
 	return true
