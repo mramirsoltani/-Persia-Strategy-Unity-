@@ -196,6 +196,13 @@ def ensure_commanders(db:Session,player_id:str)->list[Commander]:
    by_class[troop_class].rank="S"
  return [by_class[troop_class] for _,troop_class,_ in COMMANDER_CATALOG]
 
+def resolve_commander_id(requested_id:str)->str|None:
+ # Public slot aliases prevent locked commander IDs from disclosing their identities.
+ if requested_id in {row[0] for row in COMMANDER_CATALOG}:
+  return requested_id
+ slots={f"commander_slot_{index+1}":row[0] for index,row in enumerate(COMMANDER_CATALOG)}
+ return slots.get(requested_id)
+
 def commander_state(db:Session,p:Player)->list[dict[str,Any]]:
  rows=ensure_commanders(db,p.id)
  names={commander_id:name for commander_id,_,name in COMMANDER_CATALOG}
@@ -382,7 +389,7 @@ def unlock_commander(commander_id:str,key:str=Header(alias="Idempotency-Key"),p:
    db.rollback()
    return old.result
   rows=ensure_commanders(db,p.id)
-  commander=next((row for row in rows if row.commander_id==commander_id),None)
+  resolved_id=resolve_commander_id(commander_id)\n  commander=next((row for row in rows if row.commander_id==resolved_id),None)
   if not commander: raise HTTPException(404,"Commander not found")
   if commander.unlocked: raise HTTPException(409,"Commander is already unlocked")
   if commander.cards<COMMANDER_CARDS_TO_UNLOCK: raise HTTPException(400,"Not enough commander cards")
