@@ -25,6 +25,7 @@ class Player(Base):
  email:Mapped[str]=mapped_column(String(254),unique=True,index=True)
  password_hash:Mapped[str]=mapped_column(String(256))
  coins:Mapped[int]=mapped_column(BigInteger,default=500)
+ crystals:Mapped[int]=mapped_column(BigInteger,default=0)
  gold:Mapped[int]=mapped_column(BigInteger,default=0)
  wood:Mapped[int]=mapped_column(BigInteger,default=0)
  stone:Mapped[int]=mapped_column(BigInteger,default=0)
@@ -70,6 +71,7 @@ def ensure_player_columns()->None:
  existing={column["name"] for column in inspect(engine).get_columns("players")}
  additions={
   "vip_points":"BIGINT NOT NULL DEFAULT 0",
+  "crystals":"BIGINT NOT NULL DEFAULT 0",
   "vip_level":"INTEGER NOT NULL DEFAULT 0",
   "last_daily_login_date":"VARCHAR(10)",
   "monthly_login_step":"INTEGER NOT NULL DEFAULT 0",
@@ -171,7 +173,7 @@ def state(db,p):
  sh=p.shield_until
  if sh and sh.tzinfo is None: sh=sh.replace(tzinfo=timezone.utc)
  mines=ensure_gold_mines(db,p.id)
- return {"player_id":p.id,"resources":{"coins":p.coins,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(m.level)} for m in mines],"server_time":now().isoformat()}
+ return {"player_id":p.id,"resources":{"coins":p.coins,"crystals":p.crystals,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(m.level)} for m in mines],"server_time":now().isoformat()}
 def lock_player(db,uid):
  p=db.scalar(select(Player).where(Player.id==uid).with_for_update())
  if not p: raise HTTPException(404,"Player not found")
@@ -284,3 +286,42 @@ def open_bundle(body:ItemRequest,key:str=Header(alias="Idempotency-Key"),p:Playe
 
 @app.post("/v1/inventory/activate-shield")
 def shield(body:ItemRequest,key:str=Header(alias="Idempotency-Key"),p:Player=Depends(player_dep),db:Session=Depends(db_dep)): return run_item(body,"shield",key,p,db)
+
+
+@app.post("/v1/gold-mines/{slot}/upgrade")
+def upgrade_gold_mine(slot:int,key:str=Header(alias="Idempotency-Key"),p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
+ # Crystal balance can only be increased by a future verified store-purchase flow.
+ # The client cannot submit a balance or price; both are read from server data.
+ old=prior(db,p.id,key)
+ if old: return old.result
+ try:
+  p=lock_player(db,p.id)
+  old=prior(db,p.id,key)
+  if old:
+   db.rollback()
+   return old.result
+  if slot<1 or slot>GOLD_MINE_COUNT:
+   raise HTTPException(404,"Gold mine not found")
+  mine=db.scalar(select(GoldMine).where(GoldMine.player_id==p.id,GoldMine.slot==slot))
+  if not mine:
+   raise HTTPException(404,"Gold mine not found")
+  cost=gold_mine_upgrade_crystal_cost(mine.level)
+  if cost is None:
+   raise HTTPException(400,"Gold mine is already at maximum level")
+  if p.crystals<cost:
+   raise HTTPException(400,"Not enough crystals")
+  # Settle completed production at the old level before changing its rate.
+  production=collect_gold_mine_production(db,p)
+  mine.last_paid_at=now()  # fractional day remainder is reset at upgrade time
+  p.crystals-=cost
+  mine.level+=1
+  result={"ok":True,"slot":mine.slot,"level":mine.level,"crystals_spent":cost,"crystals_remaining":p.crystals,"old_level_production":production["coins_awarded"],"daily_coins":gold_mine_daily_rate(mine.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(mine.level),"state":state(db,p)}
+  db.add(Operation(player_id=p.id,key=key,kind="gold_mine_upgrade",result=result))
+  db.commit()
+  return result
+ except HTTPException:
+  db.rollback()
+  raise
+ except Exception:
+  db.rollback()
+  raise HTTPException(409,"Gold mine upgrade conflict; retry with same idempotency key")
