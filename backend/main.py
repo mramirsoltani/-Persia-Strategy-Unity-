@@ -110,7 +110,7 @@ def ensure_player_columns()->None:
   "crystals":"BIGINT NOT NULL DEFAULT 0",
   "vip_level":"INTEGER NOT NULL DEFAULT 0",
   "last_daily_login_date":"VARCHAR(10)",
-  "last_free_gold_card_claim_at":"DATETIME",
+  "last_free_gold_card_claim_at":"TIMESTAMP WITH TIME ZONE",
   "monthly_login_step":"INTEGER NOT NULL DEFAULT 0",
   "castle_level":"INTEGER NOT NULL DEFAULT 1",
  }
