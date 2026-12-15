@@ -66,12 +66,14 @@ const COMMANDER_CROSS_CLASS_BONUS: Dictionary = {
 	"archers": "infantry",
 }
 const TOTAL_S_RANK_COMMANDERS: int = 4
-const ACTIVE_COMMANDER_SLOTS: int = 5
+## Active commander slot count is intentionally unset until the player confirms it.
 const COMMANDER_CARDS_TO_UNLOCK: int = 10
 const COMMANDER_STAR_CARD_COSTS: Array[int] = [20, 30, 40, 50, 60]
 const FIRST_FEATHER_CARD_COST: int = 70
 const GOLDEN_CARD_PITY_INTERVAL: int = 10
 const GOLDEN_CARD_PITY_REWARD_CARDS: int = 10
+const DAILY_MISSION_GOLD_CARD_REWARD: int = 1
+const MANUAL_GOLD_CARD_CLAIM_INTERVAL_SECONDS: int = 86400
 
 const TROOP_POWER_SHARE: Dictionary = {
 	"base_troop_stats": 0.25,
