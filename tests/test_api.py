@@ -709,6 +709,7 @@ def test_worker_progression_and_castle_level_baselines():
  assert base_workers_for_castle_level(20)==35
  assert base_workers_for_castle_level(25)==40
  assert base_workers_for_castle_level(28)==40
+ assert free_workers_for_castle_level(28)==50
 
 
 def test_worker_count_changes_construction_time_by_two_percent_per_worker():
