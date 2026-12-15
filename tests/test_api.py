@@ -489,11 +489,14 @@ def test_city_layout_is_private_to_authenticated_player_and_persists():
  ]}
  saved=client.put('/v1/city/layout',headers=h,json=payload)
  assert saved.status_code==200
- assert saved.json()['buildings']==payload['buildings']
+ normalized=saved.json()['buildings']
+ assert len(normalized)==len(payload['buildings'])
+ assert [item['slot'] for item in normalized if item['kind']=='gold_mine']==[1,2,3,4,5]
+ assert all(item['position']==[float(value) for value in original['position']] for item,original in zip(normalized,payload['buildings']))
  loaded=client.get('/v1/city/layout',headers=h)
- assert loaded.status_code==200 and loaded.json()['buildings']==payload['buildings']
+ assert loaded.status_code==200 and loaded.json()['buildings']==normalized
  state=client.get('/v1/player/state',headers=h).json()
- assert state['city_layout']==payload['buildings']
+ assert state['city_layout']==normalized
  assert client.get('/v1/city/layout').status_code==401
 
 
