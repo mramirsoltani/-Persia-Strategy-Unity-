@@ -1,30 +1,44 @@
 extends CanvasLayer
-## Interactive parchment-style world map. Target data remains local demo data until backend integration.
+## Earth-first world navigation prototype.
+## Geographic labels are curated UI data; player/shard allocation is not live until backend integration.
 signal action_requested(target_type: String, target_id: String, action: String)
 
-const TARGETS := [
-	{"type":"castle","id":"قلعه بازیکن ۱","detail":"سطح ۱۲ • قدرت دفاعی: نامشخص • سپر: بررسی سرور","point":Vector2(0.48,0.34),"level":12},
-	{"type":"castle","id":"قلعه بازیکن ۲","detail":"سطح ۹ • قدرت دفاعی: نامشخص • سپر: بررسی سرور","point":Vector2(0.27,0.34),"level":9},
-	{"type":"castle","id":"قلعه بازیکن ۳","detail":"سطح ۱۵ • قدرت دفاعی: نامشخص • سپر: بررسی سرور","point":Vector2(0.78,0.26),"level":15},
-	{"type":"demon","id":"اردوگاه دیوهای کوهستان","detail":"دشمن محیطی • سطح تهدید: متوسط","point":Vector2(0.19,0.72),"level":6},
-	{"type":"demon","id":"لانه دیوهای سرخ","detail":"دشمن محیطی • سطح تهدید: بالا","point":Vector2(0.69,0.76),"level":10},
-	{"type":"demon","id":"ویرانه نگهبانان تاریک","detail":"دشمن محیطی • سطح تهدید: بالا","point":Vector2(0.88,0.57),"level":13}
+const CITY_DATA := {
+	"ایران": ["تهران", "اصفهان", "شیراز", "تبریز", "مشهد"],
+	"آلمان": ["فرانکفورت", "برلین", "مونیخ", "هامبورگ", "کلن"],
+	"ترکیه": ["استانبول", "آنکارا", "ازمیر", "آنتالیا"],
+	"فرانسه": ["پاریس", "لیون", "مارسی", "تولوز"],
+	"ایتالیا": ["رم", "میلان", "ناپل", "تورین"],
+	"ایالات متحده": ["نیویورک", "لس‌آنجلس", "شیکاگو", "هیوستون"],
+	"ژاپن": ["توکیو", "اوساکا", "کیوتو", "یوکوهاما"],
+	"هند": ["دهلی نو", "بمبئی", "بنگلور", "حیدرآباد"]
+}
+const COUNTRY_CENTERS := {
+	"ایران": Vector2(53.0, 32.0), "آلمان": Vector2(10.0, 51.0),
+	"ترکیه": Vector2(35.0, 39.0), "فرانسه": Vector2(2.0, 46.0),
+	"ایتالیا": Vector2(12.5, 42.5), "ایالات متحده": Vector2(-98.0, 39.0),
+	"ژاپن": Vector2(138.0, 37.0), "هند": Vector2(79.0, 22.0)
+}
+const LANDMASSES := [
+	[Vector2(-168, 70),Vector2(-140, 72),Vector2(-120, 58),Vector2(-105, 50),Vector2(-82, 48),Vector2(-60, 55),Vector2(-80, 10),Vector2(-96, 15),Vector2(-110, 30),Vector2(-130, 48)],
+	[Vector2(-82, 12),Vector2(-65, 8),Vector2(-50, -5),Vector2(-42, -22),Vector2(-55, -55),Vector2(-72, -40),Vector2(-78, -10)],
+	[Vector2(-12, 72),Vector2(35, 70),Vector2(65, 58),Vector2(100, 60),Vector2(145, 50),Vector2(160, 62),Vector2(178, 48),Vector2(150, 8),Vector2(120, -5),Vector2(105, 10),Vector2(78, 5),Vector2(60, 25),Vector2(40, 35),Vector2(20, 35),Vector2(5, 45),Vector2(-10, 35)],
+		[Vector2(-18, 35),Vector2(10, 38),Vector2(35, 30),Vector2(50, 10),Vector2(38, -35),Vector2(18, -35),Vector2(5, -25),Vector2(-10, 0)],
+		[Vector2(112, -10),Vector2(155, -10),Vector2(153, -40),Vector2(130, -45),Vector2(115, -30)],
+		[Vector2(-50, 80),Vector2(-20, 78),Vector2(-35, 58)]
 ]
-const SETTLEMENTS := [
-	Vector2(0.12,0.22),Vector2(0.38,0.16),Vector2(0.59,0.14),Vector2(0.91,0.18),
-	Vector2(0.08,0.48),Vector2(0.39,0.39),Vector2(0.63,0.39),Vector2(0.94,0.39),
-	Vector2(0.11,0.86),Vector2(0.34,0.87),Vector2(0.51,0.91),Vector2(0.83,0.88),
-	Vector2(0.42,0.62),Vector2(0.57,0.57),Vector2(0.32,0.56),Vector2(0.75,0.48)
-]
-var selected_index := -1
-var map_view: Control
-var info_label: Label
-var action_box: HBoxContainer
-var zoom := 1.0
-var pan := Vector2.ZERO
+var selected_country := ""
+var selected_city := ""
+var rotation_degrees := 0.0
 var dragging := false
-var drag_origin := Vector2.ZERO
-var pan_origin := Vector2.ZERO
+var drag_last := Vector2.ZERO
+var globe_view: Control
+var detail_label: Label
+var country_list: VBoxContainer
+var city_list: VBoxContainer
+var content_box: VBoxContainer
+var back_button: Button
+var current_level := "globe"
 
 func _ready() -> void:
 	layer = 20
@@ -33,269 +47,239 @@ func _ready() -> void:
 
 func show_map() -> void:
 	visible = true
-	selected_index = -1
-	zoom = 1.0
-	pan = Vector2.ZERO
-	map_view.queue_redraw()
-	_update_details()
+	current_level = "globe"
+	selected_country = ""
+	selected_city = ""
+	_refresh_navigation()
 
 func _build_ui() -> void:
-	var backdrop := ColorRect.new()
-	backdrop.color = Color("#171d1bea")
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(backdrop)
-
+	var bg := ColorRect.new()
+	bg.color = Color("#101b27")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 18)
-	margin.add_theme_constant_override("margin_right", 18)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_bottom", 14)
+	for side in ["left","right","top","bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 18)
 	add_child(margin)
-
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color("#28352f")
-	panel_style.border_color = Color("#c3a36a")
-	panel_style.set_border_width_all(2)
-	panel_style.set_corner_radius_all(14)
-	panel.add_theme_stylebox_override("panel", panel_style)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#172a3a")
+	style.border_color = Color("#b99a61")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(16)
+	panel.add_theme_stylebox_override("panel", style)
 	margin.add_child(panel)
-
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 8)
+	layout.add_theme_constant_override("separation", 10)
 	panel.add_child(layout)
-
 	var header := HBoxContainer.new()
 	layout.add_child(header)
 	var title := Label.new()
-	title.text = "نقشه جهان — سرزمین‌های پارس"
-	title.add_theme_font_size_override("font_size", 22)
+	title.text = "جهان Persia Strategy"
+	title.add_theme_font_size_override("font_size", 23)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
-	var zoom_out := Button.new()
-	zoom_out.text = "−"
-	zoom_out.pressed.connect(func(): _change_zoom(0.85))
-	header.add_child(zoom_out)
-	var zoom_in := Button.new()
-	zoom_in.text = "+"
-	zoom_in.pressed.connect(func(): _change_zoom(1.18))
-	header.add_child(zoom_in)
-	var close := Button.new()
-	close.text = "بازگشت به شهر"
-	close.pressed.connect(func(): visible = false)
-	header.add_child(close)
+	back_button = Button.new()
+	back_button.text = "بازگشت"
+	back_button.pressed.connect(_go_back)
+	header.add_child(back_button)
+	var subtitle := Label.new()
+	subtitle.text = "زمین واقعی • انتخاب کشور • انتخاب شهر • قلمروهای مستقل بازی"
+	subtitle.add_theme_color_override("font_color", Color("#c9d6dc"))
+	layout.add_child(subtitle)
+	content_box = VBoxContainer.new()
+	content_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	layout.add_child(content_box)
 
-	var hint := Label.new()
-	hint.text = "نقشه را بکشید و برای نزدیک‌شدن از دکمه‌های بزرگ‌نمایی استفاده کنید. نقاط مشخص‌شده اهداف نمایشی فعلی‌اند."
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	layout.add_child(hint)
-
-	var columns := HBoxContainer.new()
-	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	layout.add_child(columns)
-
-	map_view = Control.new()
-	map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	map_view.custom_minimum_size = Vector2(420, 300)
-	map_view.mouse_filter = Control.MOUSE_FILTER_STOP
-	map_view.draw.connect(_draw_map)
-	map_view.gui_input.connect(_on_map_input)
-	columns.add_child(map_view)
-
-	var details_panel := PanelContainer.new()
-	details_panel.custom_minimum_size.x = 245
-	details_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	columns.add_child(details_panel)
-	var details := VBoxContainer.new()
-	details.add_theme_constant_override("separation", 10)
-	details_panel.add_child(details)
-	var details_title := Label.new()
-	details_title.text = "اطلاعات هدف"
-	details_title.add_theme_font_size_override("font_size", 18)
-	details.add_child(details_title)
-	info_label = Label.new()
-	info_label.text = "برای مشاهده اطلاعات، یکی از نشانگرهای نقشه را انتخاب کنید."
-	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	details.add_child(info_label)
-	action_box = HBoxContainer.new()
-	action_box.add_theme_constant_override("separation", 6)
-	details.add_child(action_box)
-	var legend := Label.new()
-	legend.text = "◆ قلعه بازیکن\n● اردوگاه دشمن\n⌂ آبادی‌های دوردست"
-	legend.add_theme_color_override("font_color", Color("#d6c9a7"))
-	details.add_child(legend)
-	var disclaimer := Label.new()
-	disclaimer.text = "داده‌های بازیکنان و مختصات واقعی پس از اتصال سرویس آنلاین جایگزین این نمونه می‌شوند."
-	disclaimer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	disclaimer.add_theme_font_size_override("font_size", 11)
-	details.add_child(disclaimer)
-
-func _change_zoom(multiplier: float) -> void:
-	zoom = clampf(zoom * multiplier, 0.75, 2.5)
-	map_view.queue_redraw()
-
-func _map_rect() -> Rect2:
-	return Rect2(Vector2.ZERO, map_view.size)
-
-func _world_to_screen(point: Vector2) -> Vector2:
-	var rect := _map_rect()
-	var base := rect.size * point
-	return rect.size * 0.5 + (base - rect.size * 0.5 + pan) * zoom
-
-func _screen_to_world(point: Vector2) -> Vector2:
-	var rect := _map_rect()
-	return ((point - rect.size * 0.5) / zoom - pan + rect.size * 0.5) / rect.size
-
-func _on_map_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT:
-			if mb.pressed:
-				dragging = true
-				drag_origin = mb.position
-				pan_origin = pan
-			else:
-				dragging = false
-				if mb.position.distance_to(drag_origin) < 8.0:
-					_select_at(mb.position)
-		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_change_zoom(1.12)
-		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_change_zoom(0.89)
-	elif event is InputEventMouseMotion and dragging:
-		pan = pan_origin + (event.position - drag_origin) / zoom
-		map_view.queue_redraw()
-	elif event is InputEventScreenTouch:
-		var touch := event as InputEventScreenTouch
-		if touch.pressed:
-			dragging = true
-			drag_origin = touch.position
-			pan_origin = pan
-		else:
-			dragging = false
-			if touch.position.distance_to(drag_origin) < 10.0:
-				_select_at(touch.position)
-	elif event is InputEventScreenDrag and dragging:
-		pan = pan_origin + (event.position - drag_origin) / zoom
-		map_view.queue_redraw()
-
-func _select_at(screen_point: Vector2) -> void:
-	var best := -1
-	var best_distance := 28.0
-	for i in range(TARGETS.size()):
-		var distance := _world_to_screen(TARGETS[i].point).distance_to(screen_point)
-		if distance < best_distance:
-			best = i
-			best_distance = distance
-	if best >= 0:
-		selected_index = best
-		_update_details()
-		map_view.queue_redraw()
-
-func _draw_map() -> void:
-	var r := _map_rect()
-	map_view.draw_rect(r, Color("#777b58"))
-	# Layered terrain regions, contour ridges and old caravan routes.
-	var hills := PackedVector2Array([
-		_world_to_screen(Vector2(0.02,0.02)),_world_to_screen(Vector2(0.43,0.02)),
-		_world_to_screen(Vector2(0.34,0.30)),_world_to_screen(Vector2(0.08,0.42))
-	])
-	map_view.draw_colored_polygon(hills, Color("#8d8a65"))
-	var lowland := PackedVector2Array([
-		_world_to_screen(Vector2(0.02,0.62)),_world_to_screen(Vector2(0.45,0.52)),
-		_world_to_screen(Vector2(0.68,0.68)),_world_to_screen(Vector2(0.98,0.58)),
-		_world_to_screen(Vector2(0.98,0.98)),_world_to_screen(Vector2(0.02,0.98))
-	])
-	map_view.draw_colored_polygon(lowland, Color("#85845f"))
-	for i in range(5):
-		var y := 0.10 + float(i) * 0.055
-		var contour := PackedVector2Array()
-		for j in range(13):
-			var x := float(j) / 12.0
-			contour.append(_world_to_screen(Vector2(x, y + sin(x * 8.0 + float(i)) * 0.025)))
-		map_view.draw_polyline(contour, Color("#c1b58a66"), 1.2, true)
-	for i in range(4):
-		var ridge := PackedVector2Array()
-		for j in range(9):
-			var x := 0.04 + float(j) * 0.115
-			var y := 0.16 + float(i) * 0.12 + cos(x * 7.0 + i) * 0.035
-			ridge.append(_world_to_screen(Vector2(x,y)))
-		map_view.draw_polyline(ridge, Color("#565c4a99"), 2.0, true)
-	# Caravan roads connect the main region without implying a river.
-	var road := PackedVector2Array()
-	for p in [Vector2(0.05,0.55),Vector2(0.22,0.48),Vector2(0.40,0.54),Vector2(0.52,0.48),Vector2(0.70,0.53),Vector2(0.94,0.44)]:
-		road.append(_world_to_screen(p))
-	map_view.draw_polyline(road, Color("#4b4032"), 8.0 * zoom, true)
-	map_view.draw_polyline(road, Color("#c7b28a"), 4.0 * zoom, true)
-	for p in SETTLEMENTS:
-		_draw_settlement(_world_to_screen(p), 0.62)
-	for i in range(TARGETS.size()):
-		var point := _world_to_screen(TARGETS[i].point)
-		_draw_target(point, TARGETS[i], i == selected_index)
-	# Player's home castle is distinct and centered.
-	_draw_home(_world_to_screen(Vector2(0.52,0.48)))
-	map_view.draw_string(ThemeDB.fallback_font, Vector2(16, 28), "شمال", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f1e5c4"))
-	map_view.draw_line(Vector2(28, 54), Vector2(28, 34), Color("#f1e5c4"), 2.0)
-	map_view.draw_colored_polygon(PackedVector2Array([Vector2(28,30),Vector2(22,40),Vector2(34,40)]), Color("#f1e5c4"))
-
-func _draw_settlement(point: Vector2, scale_factor: float) -> void:
-	var s := scale_factor * zoom
-	var base := PackedVector2Array([point+Vector2(-9,-2)*s,point+Vector2(0,-7)*s,point+Vector2(9,-2)*s,point+Vector2(0,4)*s])
-	map_view.draw_colored_polygon(base, Color("#514b3c"))
-	map_view.draw_rect(Rect2(point+Vector2(-5,-10)*s,Vector2(10,9)*s), Color("#b6a27b"))
-	map_view.draw_colored_polygon(PackedVector2Array([point+Vector2(-7,-10)*s,point+Vector2(0,-16)*s,point+Vector2(7,-10)*s]), Color("#754d3b"))
-
-func _draw_target(point: Vector2, target: Dictionary, selected: bool) -> void:
-	var color := Color("#d8b15d") if target.type == "castle" else Color("#bd7056")
-	var s := clampf(zoom, 0.85, 1.7)
-	if selected:
-		map_view.draw_arc(point, 19.0*s, 0, TAU, 32, Color("#fff0b5"), 3.0)
-	map_view.draw_colored_polygon(PackedVector2Array([
-		point+Vector2(-12,-1)*s,point+Vector2(0,-9)*s,point+Vector2(12,-1)*s,
-		point+Vector2(10,8)*s,point+Vector2(-10,8)*s
-	]), Color("#473f32"))
-	map_view.draw_rect(Rect2(point+Vector2(-7,-12)*s,Vector2(14,18)*s), color)
-	for x in [-8.0,0.0,8.0]:
-		map_view.draw_rect(Rect2(point+Vector2(x-2,-17)*s,Vector2(4,7)*s), color.lightened(0.12))
-	map_view.draw_circle(point+Vector2(0,2)*s, 2.2*s, Color("#34342e"))
-	map_view.draw_string(ThemeDB.fallback_font, point+Vector2(15,4)*s, str(target.id), HORIZONTAL_ALIGNMENT_LEFT, 190, 11, Color("#fff1d2"))
-
-func _draw_home(point: Vector2) -> void:
-	var s := clampf(zoom, 0.9, 1.8)
-	map_view.draw_arc(point, 23*s, 0, TAU, 36, Color("#74d4c6"), 2.5)
-	map_view.draw_colored_polygon(PackedVector2Array([
-		point+Vector2(-15,0)*s,point+Vector2(0,-12)*s,point+Vector2(15,0)*s,
-		point+Vector2(12,12)*s,point+Vector2(-12,12)*s
-	]), Color("#3d4035"))
-	map_view.draw_rect(Rect2(point+Vector2(-8,-13)*s,Vector2(16,24)*s), Color("#e0c58b"))
-	map_view.draw_colored_polygon(PackedVector2Array([
-		point+Vector2(-10,-13)*s,point+Vector2(0,-23)*s,point+Vector2(10,-13)*s
-	]), Color("#287f83"))
-	map_view.draw_string(ThemeDB.fallback_font, point+Vector2(20,-12)*s, "قلعه شما", HORIZONTAL_ALIGNMENT_LEFT, 100, 12, Color("#e9dfc2"))
-
-func _update_details() -> void:
-	for child in action_box.get_children():
+func _clear_content() -> void:
+	for child in content_box.get_children():
 		child.queue_free()
-	if selected_index < 0:
-		info_label.text = "برای مشاهده اطلاعات، یکی از نشانگرهای نقشه را انتخاب کنید."
-		return
-	var target: Dictionary = TARGETS[selected_index]
-	info_label.text = "%s\n%s\nمختصات نقشه: %.2f ، %.2f\n\nاین اطلاعات نمونه است و هنوز از سرور دریافت نمی‌شود." % [
-		target.id,target.detail,target.point.x,target.point.y
-	]
-	_add_action_button("حمله","attack")
-	_add_action_button("رالی","rally")
-	if target.type == "castle":
-		_add_action_button("جاسوسی","spy")
 
-func _add_action_button(caption: String, action: String) -> void:
-	var button := Button.new()
-	button.text = caption
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.pressed.connect(func(): action_requested.emit(str(TARGETS[selected_index].type), str(TARGETS[selected_index].id), action))
-	action_box.add_child(button)
+func _refresh_navigation() -> void:
+	_clear_content()
+	back_button.visible = current_level != "globe"
+	if current_level == "globe":
+		_show_globe()
+	elif current_level == "country":
+		_show_countries()
+	elif current_level == "city":
+		_show_cities()
+	else:
+		_show_shard_info()
+
+func _show_globe() -> void:
+	var row := HBoxContainer.new()
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_box.add_child(row)
+	globe_view = Control.new()
+	globe_view.custom_minimum_size = Vector2(360, 330)
+	globe_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	globe_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	globe_view.draw.connect(_draw_globe)
+	globe_view.gui_input.connect(_on_globe_input)
+	row.add_child(globe_view)
+	var side := VBoxContainer.new()
+	side.custom_minimum_size.x = 230
+	row.add_child(side)
+	var heading := Label.new()
+	heading.text = "انتخاب کشور"
+	heading.add_theme_font_size_override("font_size", 19)
+	side.add_child(heading)
+	var note := Label.new()
+	note.text = "کره را بکشید تا بچرخد. برای ورود به فهرست کشورها، دکمه زیر را بزنید."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	side.add_child(note)
+	var choose := Button.new()
+	choose.text = "مشاهده کشورها"
+	choose.custom_minimum_size.y = 48
+	choose.pressed.connect(func():
+		current_level = "country"
+		_refresh_navigation()
+	)
+	side.add_child(choose)
+	var scale_note := Label.new()
+	scale_note.text = "نمایش کره زمین در این مرحله یک نمونه تعاملی است؛ داده‌های جغرافیایی کامل و اتصال سرور در مراحل بعد تکمیل می‌شوند."
+	scale_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	scale_note.add_theme_font_size_override("font_size", 12)
+	side.add_child(scale_note)
+
+func _project_geo(lon: float, lat: float, center: Vector2, radius: float) -> Dictionary:
+	var lon_r := deg_to_rad(lon + rotation_degrees)
+	var lat_r := deg_to_rad(lat)
+	var cx := deg_to_rad(0.0)
+	var x := cos(lat_r) * sin(lon_r)
+	var y := sin(lat_r)
+	var z := cos(lat_r) * cos(lon_r)
+	var visible_point := z >= -0.02
+	return {"point": center + Vector2(x, -y) * radius, "visible": visible_point, "depth": z}
+
+func _draw_globe() -> void:
+	var center := globe_view.size * 0.5
+	var radius := minf(globe_view.size.x * 0.43, globe_view.size.y * 0.43)
+	globe_view.draw_circle(center + Vector2(0, 8), radius + 5, Color("#08121d"))
+	globe_view.draw_circle(center, radius, Color("#245b78"))
+	globe_view.draw_arc(center, radius, 0, TAU, 96, Color("#91c8d6"), 2.2, true)
+	for lat in [-60,-30,0,30,60]:
+		var pts := PackedVector2Array()
+		for lon in range(-90, 91, 4):
+			var p := _project_geo(float(lon), float(lat), center, radius)
+			if p.visible:
+				pts.append(p.point)
+		if pts.size() > 1:
+			globe_view.draw_polyline(pts, Color("#9ac4ce55"), 1.0, true)
+	for lon in range(-150, 181, 30):
+		var pts := PackedVector2Array()
+		for lat in range(-88, 89, 3):
+			var p := _project_geo(float(lon), float(lat), center, radius)
+			if p.visible:
+				pts.append(p.point)
+		if pts.size() > 1:
+			globe_view.draw_polyline(pts, Color("#9ac4ce44"), 1.0, true)
+	for mass in LANDMASSES:
+		var poly := PackedVector2Array()
+		for geo in mass:
+			var p := _project_geo(geo.x, geo.y, center, radius)
+			if p.visible:
+				poly.append(p.point)
+		if poly.size() >= 3:
+			globe_view.draw_colored_polygon(poly, Color("#77966e"))
+			globe_view.draw_polyline(poly, Color("#b5c29a"), 1.0, true)
+	globe_view.draw_circle(center + Vector2(-radius*0.28,-radius*0.3), radius*0.13, Color("#ffffff0b"))
+	for country in COUNTRY_CENTERS:
+		var geo: Vector2 = COUNTRY_CENTERS[country]
+		var p := _project_geo(geo.x, geo.y, center, radius)
+		if p.visible:
+			globe_view.draw_circle(p.point, 4.0, Color("#f0c777"))
+			globe_view.draw_circle(p.point, 7.0, Color("#f0c77744"))
+
+func _on_globe_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var t := event as InputEventScreenTouch
+		dragging = t.pressed
+		drag_last = t.position
+	elif event is InputEventScreenDrag and dragging:
+		var d := (event as InputEventScreenDrag).relative
+		rotation_degrees += d.x * 0.45
+		globe_view.queue_redraw()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		dragging = event.pressed
+		drag_last = event.position
+	elif event is InputEventMouseMotion and dragging:
+		rotation_degrees += event.relative.x * 0.45
+		globe_view.queue_redraw()
+
+func _show_countries() -> void:
+	var heading := Label.new()
+	heading.text = "کشور را انتخاب کنید"
+	heading.add_theme_font_size_override("font_size", 20)
+	content_box.add_child(heading)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_box.add_child(grid)
+	for country in CITY_DATA.keys():
+		var b := Button.new()
+		b.text = country + "  •  " + str(CITY_DATA[country].size()) + " شهر نمونه"
+		b.custom_minimum_size = Vector2(0, 52)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func():
+			selected_country = country
+			current_level = "city"
+			_refresh_navigation()
+		)
+		grid.add_child(b)
+
+func _show_cities() -> void:
+	var heading := Label.new()
+	heading.text = "شهرهای " + selected_country
+	heading.add_theme_font_size_override("font_size", 20)
+	content_box.add_child(heading)
+	var hint := Label.new()
+	hint.text = "هر شهر می‌تواند چند نمونه مستقل داشته باشد. ظرفیت هدف هر نمونه حدود ۲٬۰۰۰ حساب بازیکن است."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content_box.add_child(hint)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_box.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for city in CITY_DATA[selected_country]:
+		var b := Button.new()
+		b.text = city + "  •  قلمرو ۱"
+		b.custom_minimum_size.y = 48
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func():
+			selected_city = city
+			current_level = "shard"
+			_refresh_navigation()
+		)
+		list.add_child(b)
+
+func _show_shard_info() -> void:
+	var title := Label.new()
+	title.text = selected_city + " — " + selected_country
+	title.add_theme_font_size_override("font_size", 22)
+	content_box.add_child(title)
+	var info := Label.new()
+	info.text = "نمونه قلمرو: ۱\nظرفیت هدف: ۲٬۰۰۰ حساب بازیکن\nتخصیص خودکار نمونه بعدی پس از تکمیل ظرفیت\n\nوضعیت فعلی: رابط نمایشی؛ هنوز ثبت‌نام، شمارش ظرفیت و تخصیص بازیکن به backend متصل نیست."
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_box.add_child(info)
+	var enter := Button.new()
+	enter.text = "بازگشت به فهرست شهرها"
+	enter.pressed.connect(func():
+		current_level = "city"
+		_refresh_navigation()
+	)
+	content_box.add_child(enter)
+
+func _go_back() -> void:
+	match current_level:
+		"shard": current_level = "city"
+		"city": current_level = "country"
+		"country": current_level = "globe"
+	_refresh_navigation()
