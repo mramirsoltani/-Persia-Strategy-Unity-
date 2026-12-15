@@ -2,7 +2,7 @@ import os,sys
 from datetime import timedelta
 sys.path.insert(0,os.path.dirname(os.path.dirname(__file__)))
 from fastapi.testclient import TestClient
-from backend.main import app,GoldMine,LegionResearch,TroopResearch,Commander,SessionLocal,now,gold_mine_upgrade_crystal_cost
+from backend.main import app,GoldMine,LegionResearch,TroopResearch,Commander,SessionLocal,now,gold_mine_upgrade_crystal_cost,base_workers_for_castle_level,construction_time_multiplier,construction_duration_seconds
 import uuid
 from sqlalchemy import select
 
@@ -696,3 +696,37 @@ def test_legacy_gold_mine_layout_migrates_slots_during_upgrade():
  mines=[entry for entry in client.get('/v1/city/layout',headers=h).json()['buildings'] if entry['kind']=='gold_mine']
  assert {entry['slot'] for entry in mines}=={1,2,3,4,5}
  assert next(entry for entry in mines if entry['slot']==1)['level']==2
+
+
+def test_worker_progression_and_castle_level_baselines():
+ expected={1:10,4:10,5:12,10:22,14:29,15:30,20:35,25:40,26:43,27:47,28:50,30:50}
+ for level,workers in expected.items():
+  assert base_workers_for_castle_level(level)==workers
+
+
+def test_worker_count_changes_construction_time_by_two_percent_per_worker():
+ assert construction_time_multiplier(1,10)==1.0
+ assert construction_time_multiplier(1,8)==1.04
+ assert construction_time_multiplier(15,30)==1.0
+ assert construction_time_multiplier(20,40)==0.9
+ assert construction_time_multiplier(25,35)==1.1
+ assert construction_time_multiplier(25,50)==0.8
+ assert construction_time_multiplier(28,60)==0.6
+ assert construction_time_multiplier(25,1000)==0.01
+ assert construction_duration_seconds(100,25,35)==110
+ assert construction_duration_seconds(100,25,50)==80
+ assert construction_duration_seconds(1,25,1000)==1
+
+
+def test_worker_state_reports_free_and_bonus_workforce_without_purchase_grant_endpoint():
+ h=account()
+ state=client.get('/v1/player/state',headers=h).json()
+ assert state['workers']=={
+  'castle_level':1,
+  'base_workers':10,
+  'bonus_workers':0,
+  'total_workers':10,
+  'max_free_workers':50,
+  'purchase_pack_size':10,
+  'time_change_per_worker_percent':2
+ }
