@@ -5,8 +5,9 @@ from typing import Any
 from fastapi import FastAPI,Depends,Header,HTTPException
 from fastapi.security import HTTPBearer,HTTPAuthorizationCredentials
 from pydantic import BaseModel,EmailStr,Field
-from sqlalchemy import create_engine,select,String,Integer,BigInteger,DateTime,ForeignKey,JSON,UniqueConstraint
+from sqlalchemy import create_engine,select,String,Integer,BigInteger,DateTime,ForeignKey,JSON,UniqueConstraint,inspect,text
 from sqlalchemy.orm import DeclarativeBase,Mapped,mapped_column,Session,sessionmaker
+
 URL=os.getenv("DATABASE_URL","sqlite:///./persia_dev.db")
 if URL.startswith("postgres://"): URL=URL.replace("postgres://","postgresql+psycopg://",1)
 elif URL.startswith("postgresql://"): URL=URL.replace("postgresql://","postgresql+psycopg://",1)
@@ -15,7 +16,9 @@ if os.getenv("APP_ENV")=="production" and len(SECRET)<32: raise RuntimeError("JW
 if not SECRET: SECRET="LOCAL-ONLY-"+secrets.token_urlsafe(32)
 engine=create_engine(URL,pool_pre_ping=True,connect_args={"check_same_thread":False} if URL.startswith("sqlite") else {})
 SessionLocal=sessionmaker(engine,expire_on_commit=False)
+
 class Base(DeclarativeBase): pass
+
 class Player(Base):
  __tablename__="players"
  id:Mapped[str]=mapped_column(String(36),primary_key=True,default=lambda:str(uuid.uuid4()))
@@ -28,6 +31,11 @@ class Player(Base):
  iron:Mapped[int]=mapped_column(BigInteger,default=0)
  food:Mapped[int]=mapped_column(BigInteger,default=500)
  shield_until:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+ vip_points:Mapped[int]=mapped_column(BigInteger,default=0)
+ vip_level:Mapped[int]=mapped_column(Integer,default=0)
+ last_daily_login_date:Mapped[str|None]=mapped_column(String(10),nullable=True)
+ monthly_login_step:Mapped[int]=mapped_column(Integer,default=0)
+
 class Inventory(Base):
  __tablename__="inventory"
  __table_args__=(UniqueConstraint("player_id","code",name="uq_inventory_player_code"),)
@@ -35,6 +43,7 @@ class Inventory(Base):
  player_id:Mapped[str]=mapped_column(ForeignKey("players.id"),index=True)
  code:Mapped[str]=mapped_column(String(40))
  qty:Mapped[int]=mapped_column(Integer,default=0)
+
 class Operation(Base):
  __tablename__="operations"
  __table_args__=(UniqueConstraint("player_id","key",name="uq_player_idempotency"),)
@@ -44,15 +53,41 @@ class Operation(Base):
  kind:Mapped[str]=mapped_column(String(40))
  result:Mapped[dict[str,Any]]=mapped_column(JSON)
  created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
+
 Base.metadata.create_all(engine)
-app=FastAPI(title="Persia Strategy API",version="0.1.0")
+
+# Lightweight forward migration for existing installations; create_all alone does not add columns.
+def ensure_player_columns()->None:
+ existing={column["name"] for column in inspect(engine).get_columns("players")}
+ additions={
+  "vip_points":"BIGINT NOT NULL DEFAULT 0",
+  "vip_level":"INTEGER NOT NULL DEFAULT 0",
+  "last_daily_login_date":"VARCHAR(10)",
+  "monthly_login_step":"INTEGER NOT NULL DEFAULT 0",
+ }
+ with engine.begin() as connection:
+  for name,definition in additions.items():
+   if name not in existing:
+    connection.execute(text(f"ALTER TABLE players ADD COLUMN {name} {definition}"))
+
+ensure_player_columns()
+
+app=FastAPI(title="Persia Strategy API",version="0.2.0")
 auth=HTTPBearer(auto_error=False)
 ITEMS={"wood_crate":{"kind":"bundle","resource":"wood","amount":500,"price":90},"stone_crate":{"kind":"bundle","resource":"stone","amount":350,"price":110},"iron_crate":{"kind":"bundle","resource":"iron","amount":200,"price":150},"food_crate":{"kind":"bundle","resource":"food","amount":600,"price":85},"peace_8":{"kind":"shield","hours":8,"price":120},"peace_12":{"kind":"shield","hours":12,"price":165},"peace_24":{"kind":"shield","hours":24,"price":300},"peace_48":{"kind":"shield","hours":48,"price":560},"peace_72":{"kind":"shield","hours":72,"price":800}}
+
+DAILY_LOGIN_VIP_POINTS=300
+MONTHLY_LOGIN_TRACK_LENGTH=30
+# The monthly reward contents are intentionally not invented. Configure a reviewed 30-step
+# reward table after the player supplies the exact item/resource amounts for that month.
+
 class Credentials(BaseModel):
  email:EmailStr
  password:str=Field(min_length=10,max_length=128)
+
 class ItemRequest(BaseModel):
  item_code:str=Field(min_length=1,max_length=40)
+
 def now(): return datetime.now(timezone.utc)
 def pw_hash(p):
  salt=secrets.token_bytes(16); d=hashlib.pbkdf2_hmac("sha256",p.encode(),salt,310000)
@@ -87,7 +122,7 @@ def inv_dict(db,uid): return {x.code:x.qty for x in db.scalars(select(Inventory)
 def state(db,p):
  sh=p.shield_until
  if sh and sh.tzinfo is None: sh=sh.replace(tzinfo=timezone.utc)
- return {"player_id":p.id,"resources":{"coins":p.coins,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"server_time":now().isoformat()}
+ return {"player_id":p.id,"resources":{"coins":p.coins,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"server_time":now().isoformat()}
 def lock_player(db,uid):
  p=db.scalar(select(Player).where(Player.id==uid).with_for_update())
  if not p: raise HTTPException(404,"Player not found")
@@ -95,8 +130,10 @@ def lock_player(db,uid):
 def prior(db,uid,key):
  if not key or len(key)>80: raise HTTPException(400,"Valid Idempotency-Key header required")
  return db.scalar(select(Operation).where(Operation.player_id==uid,Operation.key==key))
+
 @app.get("/health")
 def health(): return {"status":"ok","server_time":now().isoformat()}
+
 @app.post("/v1/auth/register",status_code=201)
 def register(body:Credentials,db:Session=Depends(db_dep)):
  email=body.email.lower().strip()
@@ -105,15 +142,48 @@ def register(body:Credentials,db:Session=Depends(db_dep)):
  try: db.commit()
  except Exception: db.rollback(); raise HTTPException(409,"Account could not be created")
  return {"access_token":issue(p.id),"token_type":"bearer"}
+
 @app.post("/v1/auth/login")
 def login(body:Credentials,db:Session=Depends(db_dep)):
  p=db.scalar(select(Player).where(Player.email==body.email.lower().strip()))
  if not p or not pw_ok(body.password,p.password_hash): raise HTTPException(401,"Invalid email or password")
  return {"access_token":issue(p.id),"token_type":"bearer"}
+
 @app.get("/v1/player/state")
 def player_state(p:Player=Depends(player_dep),db:Session=Depends(db_dep)): return state(db,p)
+
+@app.post("/v1/player/daily-login")
+def claim_daily_login(p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
+ # This endpoint is called once when the game session successfully comes online.
+ # The UTC date and idempotency key are generated by the server, never trusted from the client.
+ day_key=now().date().isoformat()
+ operation_key=f"daily-login:{day_key}"
+ old=prior(db,p.id,operation_key)
+ if old: return old.result
+ try:
+  p=lock_player(db,p.id)
+  old=prior(db,p.id,operation_key)
+  if old:
+   db.rollback()
+   return old.result
+  if p.last_daily_login_date==day_key:
+   return {"ok":True,"already_claimed":True,"vip_points_awarded":0,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"monthly_reward_step":p.monthly_login_step,"monthly_reward_status":"awaiting_reward_table"}}
+  p.vip_points+=DAILY_LOGIN_VIP_POINTS
+  p.last_daily_login_date=day_key
+  result={"ok":True,"already_claimed":False,"vip_points_awarded":DAILY_LOGIN_VIP_POINTS,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"monthly_reward_step":p.monthly_login_step,"monthly_reward_status":"awaiting_reward_table"},"server_date":day_key}
+  db.add(Operation(player_id=p.id,key=operation_key,kind="daily_login",result=result))
+  db.commit()
+  return result
+ except HTTPException:
+  db.rollback()
+  raise
+ except Exception:
+  db.rollback()
+  raise HTTPException(409,"Daily login claim conflict; retry")
+
 @app.get("/v1/market/catalog")
 def catalog(): return {"items":ITEMS}
+
 def run_item(body,kind,key,p,db):
  item=ITEMS.get(body.item_code)
  if not item or item["kind"]!=kind: raise HTTPException(400,"Invalid item type")
@@ -136,6 +206,7 @@ def run_item(body,kind,key,p,db):
   db.add(Operation(player_id=p.id,key=key,kind=kind,result=result)); db.commit(); return result
  except HTTPException: db.rollback(); raise
  except Exception: db.rollback(); raise HTTPException(409,"Conflict; retry with same idempotency key")
+
 @app.post("/v1/market/buy")
 def buy(body:ItemRequest,key:str=Header(alias="Idempotency-Key"),p:Player=Depends(player_dep),db:Session=Depends(db_dep)):
  item=ITEMS.get(body.item_code)
@@ -152,7 +223,9 @@ def buy(body:ItemRequest,key:str=Header(alias="Idempotency-Key"),p:Player=Depend
   db.add(Operation(player_id=p.id,key=key,kind="buy",result=result)); db.commit(); return result
  except HTTPException: db.rollback(); raise
  except Exception: db.rollback(); raise HTTPException(409,"Conflict; retry with same idempotency key")
+
 @app.post("/v1/inventory/open")
 def open_bundle(body:ItemRequest,key:str=Header(alias="Idempotency-Key"),p:Player=Depends(player_dep),db:Session=Depends(db_dep)): return run_item(body,"bundle",key,p,db)
+
 @app.post("/v1/inventory/activate-shield")
 def shield(body:ItemRequest,key:str=Header(alias="Idempotency-Key"),p:Player=Depends(player_dep),db:Session=Depends(db_dep)): return run_item(body,"shield",key,p,db)
