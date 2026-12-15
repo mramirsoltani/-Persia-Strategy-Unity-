@@ -138,7 +138,7 @@ GOLD_MINE_LEVEL_ONE_DAILY_COINS=30
 GOLD_MINE_DAILY_INCREASE_PER_LEVEL=35
 GOLD_MINE_UPGRADE_CRYSTAL_COSTS=(15,35,50,70,90,120,150,170,200,220,240,260,300,310,320)
 # Free workforce progression. Levels 25+ use 40 workers as the neutral build-time baseline.
-WORKER_BASE_BY_CASTLE_LEVEL={
+FREE_WORKERS_BY_CASTLE_LEVEL={
  1:10,2:10,3:10,4:10,
  5:12,6:14,7:16,8:18,9:20,10:22,11:24,12:26,13:28,14:29,15:30,
  16:31,17:32,18:33,19:34,20:35,
@@ -182,7 +182,7 @@ def gold_mine_upgrade_crystal_cost(current_level:int)->int|None:
 
 def free_workers_for_castle_level(castle_level:int)->int:
  level=max(1,min(MAX_CASTLE_LEVEL, int(castle_level)))
- return WORKER_BASE_BY_CASTLE_LEVEL[level]
+ return FREE_WORKERS_BY_CASTLE_LEVEL[level]
 
 def base_workers_for_castle_level(castle_level:int)->int:
  # The neutral build-time baseline stays at 40 from castle level 25 onward,
