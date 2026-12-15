@@ -2,6 +2,8 @@ extends Node3D
 ## Persia Strategy 3D city — restored compact build (Clash-of-Empires track)
 
 const SAVE_PATH := "user://persia_3d_city.json"
+const AUTOSAVE_INTERVAL_SECONDS := 30.0
+const MAX_SAVED_BUILDINGS := 128
 const RULES = preload("res://scripts/game_rules.gd")
 const BUILDING_COSTS := {
 	"lumber": {"name":"چوب‌بری", "wood":0, "stone":0},
@@ -41,6 +43,7 @@ var camera_pivot: Node3D
 var drag_active := false
 var drag_last := Vector2.ZERO
 var elapsed := 0.0
+var autosave_elapsed := 0.0
 var resource_label: Label
 var status_label: Label
 var world_map_overlay: CanvasLayer
@@ -79,8 +82,11 @@ func _ready() -> void:
 	_build_world()
 	_build_camera()
 	_build_hud()
-	_spawn_initial_city()
 	_setup_build_slots()
+	if not _load_city():
+		_spawn_initial_city()
+		_save_city()
+	tree_exiting.connect(_save_city)
 	_refresh_hud()
 	set_process(true)
 
@@ -103,6 +109,10 @@ func _process(delta: float) -> void:
 				"iron_mine": iron += int(b.get_meta("level", 1)) * 2
 				"silver_mine": silver += int(b.get_meta("level", 1)) * 2
 		_refresh_hud()
+	autosave_elapsed += delta
+	if autosave_elapsed >= AUTOSAVE_INTERVAL_SECONDS:
+		autosave_elapsed = 0.0
+		_save_city()
 
 func _build_world() -> void:
 	var env := WorldEnvironment.new()
@@ -476,6 +486,7 @@ func _show_build_menu(pos: Vector3) -> void:
 		_create_building(kind, selected_plot, 1)
 		status_label.text = "%s ساخته شد." % str(cost.name)
 		_refresh_hud()
+		_save_city()
 	)
 	add_child(menu)
 	menu.popup_centered(Vector2i(520, min(620, 54 * kinds.size())))
@@ -510,6 +521,7 @@ func _show_upgrade_menu(building: Node3D) -> void:
 		_building_model(building, kind, level + 1)
 		status_label.text = "%s به سطح %d ارتقا یافت." % [str(BUILDING_COSTS.get(kind, {}).get("name", kind)), level + 1]
 		_refresh_hud()
+		_save_city()
 	)
 	add_child(menu)
 	menu.popup_centered(Vector2i(500, 90))
@@ -552,3 +564,72 @@ func _dome(parent: Node3D, pos: Vector3, radius: float, color: Color) -> void:
 
 func _roof(parent: Node3D, pos: Vector3, w: float, d: float, color: Color) -> void:
 	_box(parent, pos, Vector3(w, 0.25, d), color, "Roof")
+
+
+## Local prototype persistence only. Online accounts and authoritative state must use the backend.
+func _save_city() -> void:
+	var snapshot := {
+		"version": 1,
+		"resources": {
+			"wood": wood, "stone": stone, "food": food, "water": water,
+			"coins": coins, "iron": iron, "silver": silver, "rare_gold": rare_gold,
+			"troops": troops
+		},
+		"buildings": []
+	}
+	for building in buildings:
+		if not is_instance_valid(building):
+			continue
+		var pos: Vector3 = building.position
+		snapshot.buildings.append({
+			"kind": str(building.get_meta("kind", "")),
+			"level": int(building.get_meta("level", 1)),
+			"position": [pos.x, pos.y, pos.z]
+		})
+	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if file == null:
+		push_warning("Persia Strategy: could not open local save file.")
+		return
+	file.store_string(JSON.stringify(snapshot))
+	file.close()
+
+func _load_city() -> bool:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return false
+	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if file == null:
+		push_warning("Persia Strategy: local save file could not be read.")
+		return false
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if not (parsed is Dictionary) or int(parsed.get("version", 0)) != 1:
+		push_warning("Persia Strategy: invalid local save; starting a fresh prototype city.")
+		return false
+	var resources: Variant = parsed.get("resources", {})
+	var saved_buildings: Variant = parsed.get("buildings", [])
+	if not (resources is Dictionary) or not (saved_buildings is Array) or saved_buildings.size() > MAX_SAVED_BUILDINGS:
+		push_warning("Persia Strategy: local save structure is invalid.")
+		return false
+	for key in ["wood", "stone", "food", "water", "coins", "iron", "silver", "rare_gold", "troops"]:
+		if resources.has(key):
+			set(key, maxi(0, int(resources[key])))
+	var restored := 0
+	for entry in saved_buildings:
+		if not (entry is Dictionary):
+			continue
+		var kind := str(entry.get("kind", ""))
+		var raw_position: Variant = entry.get("position", [])
+		if (kind != "citadel" and not BUILDING_COSTS.has(kind)) or not (raw_position is Array) or raw_position.size() != 3:
+			continue
+		var level := clampi(int(entry.get("level", 1)), 1, 16 if kind == "gold_mine" else 18)
+		var pos := Vector3(
+			clampf(float(raw_position[0]), -60.0, 60.0),
+			clampf(float(raw_position[1]), -5.0, 5.0),
+			clampf(float(raw_position[2]), -60.0, 60.0)
+		)
+		_create_building(kind, pos, level)
+		restored += 1
+	if restored == 0:
+		return false
+	_refresh_build_slots()
+	return true
