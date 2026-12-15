@@ -475,6 +475,8 @@ def validate_city_layout(buildings:list[dict[str,Any]])->list[dict[str,Any]]:
   if kind=="gold_mine":
    assigned_slot=slot
    if assigned_slot is None:
+    if len(gold_mine_slots)>=GOLD_MINE_COUNT:
+     raise HTTPException(422,"City layout cannot contain more than five gold mines")
     assigned_slot=next(candidate for candidate in range(1,GOLD_MINE_COUNT+1) if candidate not in gold_mine_slots)
     gold_mine_slots.add(assigned_slot)
    normalized_entry["slot"]=assigned_slot
