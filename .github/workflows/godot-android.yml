@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - godot-migration
+      - feature/core-game-rules
     paths:
       - "Godot/**"
       - "tools/generate_persian_buildings.py"
