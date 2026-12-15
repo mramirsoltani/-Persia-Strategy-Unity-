@@ -452,8 +452,12 @@ def test_city_layout_is_private_to_authenticated_player_and_persists():
  h=account()
  payload={"buildings":[
   {"kind":"citadel","level":1,"position":[5,0,-8]},
-  {"kind":"gold_mine","level":2,"position":[-5,0,-14]},
-  {"kind":"farm","level":3,"position":[-20,0,2]}
+  {"kind":"gold_mine","level":1,"position":[-5,0,-14]},
+  {"kind":"gold_mine","level":1,"position":[1,0,-14]},
+  {"kind":"gold_mine","level":1,"position":[9,0,-14]},
+  {"kind":"gold_mine","level":1,"position":[15,0,-14]},
+  {"kind":"gold_mine","level":1,"position":[-5,0,-8]},
+  {"kind":"farm","level":1,"position":[-20,0,2]}
  ]}
  saved=client.put('/v1/city/layout',headers=h,json=payload)
  assert saved.status_code==200
@@ -497,10 +501,14 @@ def test_city_layout_rejects_unknown_kinds_invalid_levels_and_out_of_bounds_posi
 def test_city_layout_cannot_change_server_owned_resources():
  h=account()
  before=client.get('/v1/player/state',headers=h).json()['resources']
- response=client.put('/v1/city/layout',headers=h,json={"buildings":[
-  {"kind":"citadel","level":35,"position":[5,0,-8]}
- ]})
- assert response.status_code==200
+ initial={"buildings":[
+  {"kind":"citadel","level":1,"position":[5,0,-8]},
+  *[{"kind":"gold_mine","level":1,"position":[i*5,0,-14]} for i in range(5)]
+ ]}
+ assert client.put('/v1/city/layout',headers=h,json=initial).status_code==200
+ changed={"buildings":[{"kind":"citadel","level":35,"position":[5,0,-8]},*initial["buildings"][1:]]}
+ response=client.put('/v1/city/layout',headers=h,json=changed)
+ assert response.status_code==409
  after=client.get('/v1/player/state',headers=h).json()['resources']
  assert after==before
 
@@ -513,3 +521,57 @@ def test_city_layout_rejects_non_finite_coordinates_before_persistence():
   assert False, "non-finite coordinates must be rejected"
  except HTTPException as error:
   assert error.status_code==422
+
+
+def test_city_layout_cannot_be_used_to_create_remove_or_upgrade_buildings():
+ h=account()
+ base={"buildings":[
+  {"kind":"citadel","level":1,"position":[0,0,0]},
+  *[{"kind":"gold_mine","level":1,"position":[i,0,0]} for i in range(5)]
+ ]}
+ assert client.put('/v1/city/layout',headers=h,json=base).status_code==200
+ upgraded={"buildings":[dict(item) for item in base["buildings"]]}
+ upgraded["buildings"][1]["level"]=2
+ assert client.put('/v1/city/layout',headers=h,json=upgraded).status_code==409
+ removed={"buildings":base["buildings"][:-1]}
+ assert client.put('/v1/city/layout',headers=h,json=removed).status_code==409
+ added={"buildings":base["buildings"]+[{"kind":"farm","level":1,"position":[10,0,10]}]}
+ assert client.put('/v1/city/layout',headers=h,json=added).status_code==409
+
+
+def test_new_city_layout_cannot_seed_pre_upgraded_buildings_or_wrong_gold_mine_count():
+ h=account()
+ invalid_level={"buildings":[
+  {"kind":"citadel","level":2,"position":[0,0,0]},
+  *[{"kind":"gold_mine","level":1,"position":[i,0,0]} for i in range(5)]
+ ]}
+ assert client.put('/v1/city/layout',headers=h,json=invalid_level).status_code==422
+ missing_mine={"buildings":[
+  {"kind":"citadel","level":1,"position":[0,0,0]},
+  *[{"kind":"gold_mine","level":1,"position":[i,0,0]} for i in range(4)]
+ ]}
+ assert client.put('/v1/city/layout',headers=h,json=missing_mine).status_code==422
+
+
+def test_authoritative_gold_mine_upgrade_updates_city_snapshot():
+ h=account()
+ payload={"buildings":[
+  {"kind":"citadel","level":1,"position":[0,0,0]},
+  *[{"kind":"gold_mine","level":1,"position":[i,0,0]} for i in range(5)]
+ ]}
+ assert client.put('/v1/city/layout',headers=h,json=payload).status_code==200
+ from backend.main import Player
+ db=SessionLocal()
+ try:
+  player_id=client.get('/v1/player/state',headers=h).json()['player_id']
+  player=db.get(Player,player_id)
+  player.crystals=15
+  db.commit()
+ finally:
+  db.close()
+ h['Idempotency-Key']='mine-upgrade-slot-1-test'
+ upgraded=client.post('/v1/gold-mines/1/upgrade',headers=h)
+ assert upgraded.status_code==200
+ layout=client.get('/v1/city/layout',headers=h).json()['buildings']
+ mine=next(item for item in layout if item['kind']=='gold_mine')
+ assert mine['level']==2
