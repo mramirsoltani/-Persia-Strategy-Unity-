@@ -113,10 +113,8 @@ func _build_world() -> void:
 	e.ambient_light_energy = 0.52
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_exposure = 0.92
-	e.ssao_enabled = true
-	e.ssao_radius = 1.35
-	e.ssao_intensity = 1.15
-	e.ssao_quality = Environment.SSAO_QUALITY_MEDIUM
+	# GL Compatibility is the Android renderer; SSAO is disabled for consistent mobile performance.
+	e.ssao_enabled = false
 	e.glow_enabled = false
 	env.environment = e
 	add_child(env)
