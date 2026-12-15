@@ -446,3 +446,61 @@ def test_silver_commander_card_can_be_bought_for_350_coins():
  assert first.json()['quantity']==1
  assert first.json()['state']['resources']['coins']==150
  assert first.json()['state']['inventory']['silver_commander_card']==1
+
+
+def test_city_layout_is_private_to_authenticated_player_and_persists():
+ h=account()
+ payload={"buildings":[
+  {"kind":"citadel","level":1,"position":[5,0,-8]},
+  {"kind":"gold_mine","level":2,"position":[-5,0,-14]},
+  {"kind":"farm","level":3,"position":[-20,0,2]}
+ ]}
+ saved=client.put('/v1/city/layout',headers=h,json=payload)
+ assert saved.status_code==200
+ assert saved.json()['buildings']==payload['buildings']
+ loaded=client.get('/v1/city/layout',headers=h)
+ assert loaded.status_code==200 and loaded.json()['buildings']==payload['buildings']
+ state=client.get('/v1/player/state',headers=h).json()
+ assert state['city_layout']==payload['buildings']
+ assert client.get('/v1/city/layout').status_code==401
+
+
+def test_city_layout_rejects_missing_or_duplicate_citadel_and_too_many_mines():
+ h=account()
+ missing=client.put('/v1/city/layout',headers=h,json={"buildings":[{"kind":"farm","level":1,"position":[0,0,0]}]})
+ assert missing.status_code==422
+ duplicate=client.put('/v1/city/layout',headers=h,json={"buildings":[
+  {"kind":"citadel","level":1,"position":[0,0,0]},
+  {"kind":"citadel","level":1,"position":[5,0,5]}
+ ]})
+ assert duplicate.status_code==422
+ mines=[{"kind":"gold_mine","level":1,"position":[i,0,0]} for i in range(6)]
+ mines.append({"kind":"citadel","level":1,"position":[0,0,0]})
+ too_many=client.put('/v1/city/layout',headers=h,json={"buildings":mines})
+ assert too_many.status_code==422
+
+
+def test_city_layout_rejects_unknown_kinds_invalid_levels_and_out_of_bounds_positions():
+ h=account()
+ cases=[
+  [{"kind":"unknown_building","level":1,"position":[0,0,0]},{"kind":"citadel","level":1,"position":[0,0,0]}],
+  [{"kind":"citadel","level":36,"position":[0,0,0]}],
+  [{"kind":"gold_mine","level":17,"position":[0,0,0]},{"kind":"citadel","level":1,"position":[0,0,0]}],
+  [{"kind":"citadel","level":1,"position":[61,0,0]}],
+  [{"kind":"citadel","level":1,"position":[0,float('nan'),0]}],
+  [{"kind":"citadel","level":1,"position":[0,0,0],"owner_id":"other"}],
+ ]
+ for buildings in cases:
+  response=client.put('/v1/city/layout',headers=h,json={"buildings":buildings})
+  assert response.status_code==422
+
+
+def test_city_layout_cannot_change_server_owned_resources():
+ h=account()
+ before=client.get('/v1/player/state',headers=h).json()['resources']
+ response=client.put('/v1/city/layout',headers=h,json={"buildings":[
+  {"kind":"citadel","level":35,"position":[5,0,-8]}
+ ]})
+ assert response.status_code==200
+ after=client.get('/v1/player/state',headers=h).json()['resources']
+ assert after==before
