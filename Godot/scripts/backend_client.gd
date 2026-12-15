@@ -28,8 +28,12 @@ func _ready() -> void:
 
 func configure(api_base_url: String, bearer_token: String = "") -> bool:
 	var candidate := api_base_url.strip_edges().trim_suffix("/")
-	if not (candidate.begins_with("https://") or candidate.begins_with("http://127.0.0.1") or candidate.begins_with("http://localhost")):
-		push_warning("PersiaBackendClient: API URL must use HTTPS (HTTP is allowed only for localhost).")
+	var secure_https := candidate.begins_with("https://")
+	var local_http := candidate == "http://localhost" or candidate.begins_with("http://localhost:") or candidate == "http://127.0.0.1" or candidate.begins_with("http://127.0.0.1:")
+	var authority := candidate.trim_prefix("https://") if secure_https else candidate.trim_prefix("http://")
+	var host := authority.split("/", false, 1)[0] if not authority.is_empty() else ""
+	if (not secure_https and not local_http) or host.is_empty() or candidate.length() > 2048 or candidate.contains("@") or candidate.contains(" ") or candidate.contains("\\t") or candidate.contains("?") or candidate.contains("#"):
+		push_warning("PersiaBackendClient: use a valid HTTPS API URL (HTTP is allowed only for localhost).")
 		return false
 	base_url = candidate
 	access_token = bearer_token.strip_edges()
