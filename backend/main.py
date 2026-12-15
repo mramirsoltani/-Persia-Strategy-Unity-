@@ -180,9 +180,14 @@ def gold_mine_upgrade_crystal_cost(current_level:int)->int|None:
  if current_level<1 or current_level>len(GOLD_MINE_UPGRADE_CRYSTAL_COSTS): return None
  return GOLD_MINE_UPGRADE_CRYSTAL_COSTS[current_level-1]
 
-def base_workers_for_castle_level(castle_level:int)->int:
- level=max(1,min(30,int(castle_level)))
+def free_workers_for_castle_level(castle_level:int)->int:
+ level=max(1,min(MAX_CASTLE_LEVEL, int(castle_level)))
  return WORKER_BASE_BY_CASTLE_LEVEL[level]
+
+def base_workers_for_castle_level(castle_level:int)->int:
+ # The neutral build-time baseline stays at 40 from castle level 25 onward,
+ # even though free workforce continues growing to 50 by level 28.
+ return min(40,free_workers_for_castle_level(castle_level))
 
 def construction_time_multiplier(castle_level:int,assigned_workers:int)->float:
  if isinstance(assigned_workers,bool) or assigned_workers<0:
@@ -340,7 +345,7 @@ def state(db,p):
  mines=ensure_gold_mines(db,p.id)
  card_ready_at=(p.last_free_gold_card_claim_at.replace(tzinfo=timezone.utc) if p.last_free_gold_card_claim_at and p.last_free_gold_card_claim_at.tzinfo is None else p.last_free_gold_card_claim_at)
  card_next=card_ready_at+timedelta(hours=24) if card_ready_at else None
- return {"player_id":p.id,"daily_free_gold_card":{"available":card_next is None or card_next<=now(),"next_claim_at":card_next.isoformat() if card_next and card_next>now() else None},"resources":{"coins":p.coins,"crystals":p.crystals,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"workers":{"castle_level":p.castle_level,"base_workers":base_workers_for_castle_level(p.castle_level),"bonus_workers":max(0,p.bonus_workers),"total_workers":base_workers_for_castle_level(p.castle_level)+max(0,p.bonus_workers),"max_free_workers":MAX_FREE_WORKERS,"purchase_pack_size":WORKER_PACK_SIZE,"time_change_per_worker_percent":2},"legions":legion_state(db,p),"troop_research":troop_research_state(db,p),"commanders":commander_state(db,p),"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(m.level)} for m in mines],"city_layout":p.city_layout or [],"server_time":now().isoformat()}
+ return {"player_id":p.id,"daily_free_gold_card":{"available":card_next is None or card_next<=now(),"next_claim_at":card_next.isoformat() if card_next and card_next>now() else None},"resources":{"coins":p.coins,"crystals":p.crystals,"gold":p.gold,"wood":p.wood,"stone":p.stone,"iron":p.iron,"food":p.food},"inventory":inv_dict(db,p.id),"shield_until":sh.isoformat() if sh and sh>now() else None,"vip":{"points":p.vip_points,"level":p.vip_level},"daily_login":{"last_claim_date":p.last_daily_login_date,"monthly_reward_step":p.monthly_login_step},"workers":{"castle_level":p.castle_level,"free_workers":free_workers_for_castle_level(p.castle_level),"base_workers":base_workers_for_castle_level(p.castle_level),"bonus_workers":max(0,p.bonus_workers),"total_workers":free_workers_for_castle_level(p.castle_level)+max(0,p.bonus_workers),"max_free_workers":MAX_FREE_WORKERS,"purchase_pack_size":WORKER_PACK_SIZE,"time_change_per_worker_percent":2},"legions":legion_state(db,p),"troop_research":troop_research_state(db,p),"commanders":commander_state(db,p),"gold_mines":[{"slot":m.slot,"level":m.level,"daily_coins":gold_mine_daily_rate(m.level),"next_upgrade_crystals":gold_mine_upgrade_crystal_cost(m.level)} for m in mines],"city_layout":p.city_layout or [],"server_time":now().isoformat()}
 def lock_player(db,uid):
  p=db.scalar(select(Player).where(Player.id==uid).with_for_update())
  if not p: raise HTTPException(404,"Player not found")
