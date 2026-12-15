@@ -2,7 +2,7 @@ import os,sys
 from datetime import timedelta
 sys.path.insert(0,os.path.dirname(os.path.dirname(__file__)))
 from fastapi.testclient import TestClient
-from backend.main import app,GoldMine,LegionResearch,TroopResearch,Commander,SessionLocal,now,gold_mine_upgrade_crystal_cost,base_workers_for_castle_level,construction_time_multiplier,construction_duration_seconds
+from backend.main import app,GoldMine,LegionResearch,TroopResearch,Commander,SessionLocal,now,gold_mine_upgrade_crystal_cost,free_workers_for_castle_level,base_workers_for_castle_level,construction_time_multiplier,construction_duration_seconds
 import uuid
 from sqlalchemy import select
 
@@ -704,7 +704,11 @@ def test_legacy_gold_mine_layout_migrates_slots_during_upgrade():
 def test_worker_progression_and_castle_level_baselines():
  expected={1:10,4:10,5:12,10:22,14:29,15:30,20:35,25:40,26:43,27:47,28:50,30:50}
  for level,workers in expected.items():
-  assert base_workers_for_castle_level(level)==workers
+  assert free_workers_for_castle_level(level)==workers
+ assert base_workers_for_castle_level(15)==30
+ assert base_workers_for_castle_level(20)==35
+ assert base_workers_for_castle_level(25)==40
+ assert base_workers_for_castle_level(28)==40
 
 
 def test_worker_count_changes_construction_time_by_two_percent_per_worker():
@@ -726,6 +730,7 @@ def test_worker_state_reports_free_and_bonus_workforce_without_purchase_grant_en
  state=client.get('/v1/player/state',headers=h).json()
  assert state['workers']=={
   'castle_level':1,
+  'free_workers':10,
   'base_workers':10,
   'bonus_workers':0,
   'total_workers':10,
