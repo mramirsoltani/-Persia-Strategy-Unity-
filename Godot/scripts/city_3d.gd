@@ -368,6 +368,8 @@ func _on_backend_request_completed(request_id: int, http_status: int, payload: V
 			status_label.text = "دریافت وضعیت بازیکن ناموفق بود؛ کد پاسخ: %d" % http_status
 			return
 		online_player_state = payload
+		var worker_state: Dictionary = payload.get("workers", {})
+		set_castle_level(int(worker_state.get("castle_level", 1)))
 		var free_card: Dictionary = payload.get("daily_free_gold_card", {})
 		if cards_button:
 			cards_button.disabled = not bool(free_card.get("available", false))
