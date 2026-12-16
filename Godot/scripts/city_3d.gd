@@ -132,7 +132,8 @@ func _process(delta: float) -> void:
 				"lumber": wood += int(b.get_meta("level", 1)) * 3
 				"farm": food += int(b.get_meta("level", 1)) * 3
 				"well": water += int(b.get_meta("level", 1)) * 2
-				"iron_mine": iron += int(b.get_meta("level", 1)) * 2\n\t\t\t\t"gold_mine": rare_gold += int(b.get_meta("level", 1))
+				"iron_mine": iron += int(b.get_meta("level", 1)) * 2
+				"gold_mine": rare_gold += int(b.get_meta("level", 1))
 				"silver_mine": silver += int(b.get_meta("level", 1)) * 2
 		_refresh_hud()
 	if training_queue_units > 0 and training_queue_remaining_seconds > 0:
@@ -1071,7 +1072,7 @@ func _load_city() -> bool:
 		return false
 	if restored_citadels == 0:
 		_create_building("citadel", Vector3(5, 0, -8), 1)
-	_ensure_fifteen_mining_sites(restored_mines)
+	
 	_refresh_build_slots()
 	return true
 
