@@ -14,6 +14,11 @@ on:
 permissions:
   contents: read
 
+# Keep Android builds for this branch serialized; each push builds the latest art changes.
+concurrency:
+  group: persia-strategy-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
