@@ -112,7 +112,16 @@ const STARTING_TRAINING_CAPACITY: int = 90
 const CASTLE_TRAINING_CAPACITY_PER_LEVEL: int = 10
 const TENT_TRAINING_CAPACITY_PER_UPGRADE: int = 5
 const TENT_TRAINING_QUEUE_REDUCTION_SECONDS: int = 300
+const MILITARY_TENT_FIRST_UNLOCK_CASTLE_LEVEL: int = 6
+const MAX_MILITARY_TENTS: int = 7
 const MAX_TROOP_TRAINING_SECONDS_PER_UNIT: int = 150
+
+## Tent 1 unlocks at castle 6; one additional tent unlocks at each level through 12.
+static func unlocked_military_tent_count(castle_level: int) -> int:
+	return clampi(castle_level - MILITARY_TENT_FIRST_UNLOCK_CASTLE_LEVEL + 1, 0, MAX_MILITARY_TENTS)
+
+static func is_military_tent_unlocked(castle_level: int, tent_number: int) -> bool:
+	return tent_number >= 1 and tent_number <= unlocked_military_tent_count(castle_level)
 
 ## Per-unit training time: level 1=5s, level 2=10s, level 3=20s,
 ## then +10s per level until the 150s cap.
