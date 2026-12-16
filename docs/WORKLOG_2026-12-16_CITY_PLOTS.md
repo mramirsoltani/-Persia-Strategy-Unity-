@@ -3,25 +3,23 @@
 Branch: `feature/core-game-rules`
 
 ## Implemented
-- Defined 17 empty player construction plots:
-  - 5 farm plots.
-  - 5 lumberyard plots.
-  - 7 military-tent plots.
-- Each plot is now restricted to its matching building type in the build menu.
-- Defined 15 fixed mining sites:
-  - 5 gold mines.
-  - 5 silver mines.
-  - 5 iron mines.
-- Mining sites are arranged in three separate rows/columns beyond the eastern wall approach and are tagged with their mine type and slot number.
-- Updated local save/load and online city-layout handling so all three mine types persist.
-- Added migration logic that fills missing mining sites when loading older local or server layouts.
-- Existing fixed landmark buildings remain fixed; farm/lumber/tent plots remain empty until the player builds on them.
+- Added exactly 32 typed construction plots: 5 farms, 5 lumberyards, 7 military tents, 5 gold mines, 5 silver mines, and 5 iron mines.
+- Each plot exposes only its matching building type in the construction menu.
+- Military tent plots unlock in order: tent 1 at castle level 6, then one per castle level through tent 7 at level 12.
+- New cities leave all 15 mine plots empty for the player to build on. Existing saved mine buildings are restored at their saved positions, so they occupy their corresponding plots rather than being duplicated.
+- Added gold-mine production to the local prototype resource loop and corrected the duplicate silver-mine cost entry.
+- Added 19 separate isometric SVG building assets under `Godot/assets/buildings/` for the citadel, fixed landmarks, production buildings, and three mine types.
+- `city_3d.gd` now loads a matching SVG into a `Sprite3D` when no GLB model exists; the building remains a separate selectable 3D scene node, not part of a flattened city screenshot.
+- Added the missing fixed landmarks (commanders' hall, hospital, siege workshop, alliance hall) to new cities and a migration helper to add them to existing local saves once.
+- Fixed inner-city landmarks now show a fixed-building status instead of opening a visual upgrade flow. Production buildings and mines remain upgradeable.
 
 ## Not yet completed
-- The generated isometric building artwork has not yet been committed as binary image assets or connected to the Godot scene. The available GitHub text-file actions cannot upload PNG/WebP binary bytes directly.
-- No Godot editor/runtime is installed in this execution environment, so this change has not been run or visually tested.
+- The SVGs are 3D-style isometric illustrations on Sprite3D planes, not full editable 3D meshes/GLB models. True 3D model replacements remain a later art task.
+- No Godot editor/runtime is installed in this execution environment, so the GDScript and SVG import/render path have not been run or visually tested.
 - No APK was built.
 
 ## Verification
-- GitHub file updates succeeded on `feature/core-game-rules`.
+- GitHub writes succeeded on `feature/core-game-rules`; latest city script commit: `52a0d50277ce97bbdb6f2d57215f6ad63f84aac8`.
+- The building asset directory was fetched from GitHub and contains 19 SVG files.
+- No GitHub Actions workflow run was returned for the latest push commit.
 - `main` was not changed.
