@@ -1093,24 +1093,6 @@ func _load_city() -> bool:
 	return true
 
 
-func _ensure_fifteen_mining_sites(existing_counts: Dictionary = {}) -> void:
-	var counts := {"gold_mine": 0, "silver_mine": 0, "iron_mine": 0}
-	if existing_counts.is_empty():
-		for building in buildings:
-			if not is_instance_valid(building):
-				continue
-			var kind := str(building.get_meta("kind", ""))
-			if counts.has(kind):
-				counts[kind] = int(counts[kind]) + 1
-	else:
-		for key in counts.keys():
-			counts[key] = int(existing_counts.get(key, 0))
-	var rows := [-14.0, -7.0, 0.0, 7.0, 14.0]
-	var columns := {"gold_mine": 22.0, "silver_mine": 27.0, "iron_mine": 32.0}
-	for kind in ["gold_mine", "silver_mine", "iron_mine"]:
-		for i in range(int(counts[kind]), 5):
-			_create_building(kind, Vector3(float(columns[kind]), 0, rows[i]), 1, i + 1)
-
 ## Online layout synchronization. Server layout wins after the first successful fetch;
 ## an empty new account receives the current local prototype layout once.
 func _current_city_layout() -> Array:
