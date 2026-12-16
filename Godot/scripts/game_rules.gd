@@ -107,6 +107,38 @@ const BUILDING_VISUAL_ERAS: Array[Dictionary] = [
 	{"from": 14, "to": 18, "material": "grand_stone"},
 ]
 
+
+const STARTING_TRAINING_CAPACITY: int = 90
+const CASTLE_TRAINING_CAPACITY_PER_LEVEL: int = 10
+const TENT_TRAINING_CAPACITY_PER_UPGRADE: int = 5
+const TENT_TRAINING_QUEUE_REDUCTION_SECONDS: int = 300
+const MAX_TROOP_TRAINING_SECONDS_PER_UNIT: int = 150
+
+## Per-unit training time: level 1=5s, level 2=10s, level 3=20s,
+## then +10s per level until the 150s cap.
+static func troop_training_seconds_per_unit(troop_level: int) -> int:
+	var level: int = maxi(1, troop_level)
+	if level == 1:
+		return 5
+	if level == 2:
+		return 10
+	return mini(MAX_TROOP_TRAINING_SECONDS_PER_UNIT, 20 + (level - 3) * 10)
+
+## Capacity is a queue limit, not a limit on the player's total army.
+static func training_queue_capacity(castle_level: int, tent_levels: Array[int]) -> int:
+	var capacity: int = STARTING_TRAINING_CAPACITY + maxi(0, castle_level - 1) * CASTLE_TRAINING_CAPACITY_PER_LEVEL
+	for tent_level in tent_levels:
+		capacity += maxi(0, tent_level - 1) * TENT_TRAINING_CAPACITY_PER_UPGRADE
+	return capacity
+
+## Each tent level gained reduces the total queue duration by five minutes.
+static func training_queue_duration_seconds(troop_level: int, unit_count: int, tent_levels: Array[int]) -> int:
+	var raw_duration: int = troop_training_seconds_per_unit(troop_level) * maxi(0, unit_count)
+	var tent_upgrades: int = 0
+	for tent_level in tent_levels:
+		tent_upgrades += maxi(0, tent_level - 1)
+	return maxi(0, raw_duration - tent_upgrades * TENT_TRAINING_QUEUE_REDUCTION_SECONDS)
+
 static func free_workers_for_castle_level(castle_level: int) -> int:
 	var level: int = clampi(castle_level, 1, MAX_CASTLE_LEVEL)
 	return int(FREE_WORKERS_BY_CASTLE_LEVEL[level])
