@@ -1166,7 +1166,8 @@ func _apply_server_city_layout(entries: Array) -> bool:
 		var pos := Vector3(float(raw_position[0]), float(raw_position[1]), float(raw_position[2]))
 		var mine_slot := int(entry.get("slot", 0)) if kind in ["gold_mine", "silver_mine", "iron_mine"] else 0
 		_create_building(kind, pos, level, mine_slot)
-	_ensure_fifteen_mining_sites()
+	# The 15 mine plots are already created by _setup_build_slots() in _ready().
+	# Do not create duplicate mining plots while applying a server layout.
 	_refresh_build_slots()
 	_save_city()
 	return true
