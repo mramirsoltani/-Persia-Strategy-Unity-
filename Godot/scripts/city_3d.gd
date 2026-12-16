@@ -21,6 +21,10 @@ const BUILDING_COSTS := {
 	
 	"storehouse": {"name":"انبار", "wood":85, "stone":55},
 	"academy": {"name":"دانشگاه", "wood":160, "stone":130},
+	"commanders_hall": {"name":"تالار فرماندهان", "wood":170, "stone":150},
+	"hospital": {"name":"بیمارستان", "wood":150, "stone":135},
+	"siege_workshop": {"name":"کارگاه ماشین جنگی", "wood":180, "stone":165},
+	"alliance_hall": {"name":"تالار اتحاد", "wood":190, "stone":175},
 }
 const WOOD := Color("#805638")
 const WOOD_LIGHT := Color("#b58a59")
@@ -543,13 +547,11 @@ func _spawn_initial_city() -> void:
 	_create_building("gate", Vector3(5, 0, 8), 1)
 	_create_building("academy", Vector3(9, 0, 3), 1)
 	_create_building("well", Vector3(-3, 0, 3), 1)
-	# Fifteen fixed mining sites: five gold, five silver, and five iron.
-	var mine_rows := [-14.0, -7.0, 0.0, 7.0, 14.0]
-	for i in range(5):
-		_create_building("gold_mine", Vector3(22, 0, mine_rows[i]), 1, i + 1)
-		_create_building("silver_mine", Vector3(27, 0, mine_rows[i]), 1, i + 1)
-		_create_building("iron_mine", Vector3(32, 0, mine_rows[i]), 1, i + 1)
-	# The 17 farm/lumber/tent plots remain empty until the player builds on them.
+	_create_building("commanders_hall", Vector3(-11, 0, -11), 1)
+	_create_building("hospital", Vector3(-11, 0, -2), 1)
+	_create_building("siege_workshop", Vector3(20, 0, 7), 1)
+	_create_building("alliance_hall", Vector3(20, 0, -11), 1)
+	# All 32 production plots start empty; existing saved mines are restored in place.
 	for i in range(6):
 		soldiers.append(_make_soldier(Vector3(2.0 + float(i) * 0.45, 0, 1.0)))
 	for i in range(6):
