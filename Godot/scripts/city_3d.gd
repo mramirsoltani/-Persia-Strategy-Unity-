@@ -42,7 +42,7 @@ var rare_gold := 3
 var troops := 8
 var training_queue_units := 0
 var training_queue_level := 1
-var training_queue_remaining_seconds := 0
+var training_queue_remaining_seconds := 0.0
 var buildings: Array[Node3D] = []
 var soldiers: Array[Node3D] = []
 var camera: Camera3D
@@ -135,8 +135,8 @@ func _process(delta: float) -> void:
 				"silver_mine": silver += int(b.get_meta("level", 1)) * 2
 		_refresh_hud()
 	if training_queue_units > 0 and training_queue_remaining_seconds > 0:
-		training_queue_remaining_seconds = maxi(0, training_queue_remaining_seconds - ceili(delta))
-		if training_queue_remaining_seconds == 0:
+		training_queue_remaining_seconds = maxf(0.0, training_queue_remaining_seconds - delta)
+		if training_queue_remaining_seconds <= 0.0:
 			troops += training_queue_units
 			status_label.text = "%d نیروی سطح %d آموزش دیدند." % [training_queue_units, training_queue_level]
 			training_queue_units = 0
@@ -682,7 +682,7 @@ func _make_soldier(pos: Vector3) -> Node3D:
 
 func _refresh_hud() -> void:
 	if resource_label:
-		var queue_text := " | صف آموزش: %d/%d ثانیه" % [training_queue_remaining_seconds, _training_queue_capacity()] if training_queue_units > 0 else ""
+		var queue_text := " | صف آموزش: %d/%d ثانیه" % [int(ceil(training_queue_remaining_seconds)), _training_queue_capacity()] if training_queue_units > 0 else ""
 		resource_label.text = "چوب %d | سنگ %d | غذا %d | آب %d | آهن %d | سکه %d | نیرو %d%s" % [wood, stone, food, water, iron, coins, troops, queue_text]
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1000,7 +1000,7 @@ func _load_city() -> bool:
 	if training_state is Dictionary:
 		training_queue_units = clampi(int(training_state.get("queue_units", 0)), 0, 10000)
 		training_queue_level = clampi(int(training_state.get("queue_level", 1)), 1, 100)
-		training_queue_remaining_seconds = maxi(0, int(training_state.get("queue_remaining_seconds", 0)))
+		training_queue_remaining_seconds = maxf(0.0, float(training_state.get("queue_remaining_seconds", 0.0)))
 		if training_queue_units == 0:
 			training_queue_remaining_seconds = 0
 	var restored := 0
