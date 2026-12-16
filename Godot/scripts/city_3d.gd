@@ -104,6 +104,9 @@ const MODEL_SCALE := {
 ## Fallback filename if kind name differs on disk
 const MODEL_ALIAS := {
 	"mine": "iron_mine",
+	"commanders_hall": "commander_hall",
+	"alliance_hall": "clan_hall",
+	"military_tent": "military_camp",
 }
 
 func _ready() -> void:
@@ -592,25 +595,7 @@ func _model_scale_for(kind: String) -> float:
 	return float(MODEL_SCALE.get(kind, 0.82))
 
 func _building_model(root: Node3D, kind: String, level: int) -> void:
-	# Prefer the dedicated, high-resolution transparent building artwork.
-	# This prevents low-detail prototype GLB meshes from overriding the intended art.
-	var sprite_path := "res://assets/buildings/" + kind + ".svg"
-	if ResourceLoader.exists(sprite_path):
-		var texture := load(sprite_path) as Texture2D
-		if texture != null:
-			var sprite := Sprite3D.new()
-			sprite.texture = texture
-			sprite.pixel_size = 0.0045
-			sprite.scale = Vector3.ONE * _model_scale_for(kind)
-			# Keep the artwork's visible ground contact aligned with the courtyard.
-			sprite.position = Vector3(0, 2.06 * sprite.scale.y, 0)
-			sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-			sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-			sprite.shaded = false
-			root.add_child(sprite)
-			return
-
-	# GLB is now only a fallback when a dedicated image is missing.
+	# Prefer real GLB meshes so each building is a separate 3D object.
 	var packed := _get_cached_model(kind)
 	if packed != null:
 		var inst := packed.instantiate() as Node3D
@@ -621,6 +606,22 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 			inst.position = Vector3(0, 0.02, 0)
 			root.add_child(inst)
 			_add_level_details(root, kind, level, s)
+			return
+
+	# Keep the dedicated transparent artwork as a fallback for missing GLB assets.
+	var sprite_path := "res://assets/buildings/" + kind + ".svg"
+	if ResourceLoader.exists(sprite_path):
+		var texture := load(sprite_path) as Texture2D
+		if texture != null:
+			var sprite := Sprite3D.new()
+			sprite.texture = texture
+			sprite.pixel_size = 0.0045
+			sprite.scale = Vector3.ONE * _model_scale_for(kind)
+			sprite.position = Vector3(0, 2.06 * sprite.scale.y, 0)
+			sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+			sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+			sprite.shaded = false
+			root.add_child(sprite)
 			return
 
 	# Last-resort procedural fallback if neither dedicated artwork nor GLB exists.
