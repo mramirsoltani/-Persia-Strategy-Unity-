@@ -822,7 +822,12 @@ func _show_build_menu(pos: Vector3) -> void:
 			return
 		wood -= int(cost.wood)
 		stone -= int(cost.stone)
-		_create_building(kind, selected_plot, 1)
+		var mine_slot := 0
+		if kind in ["gold_mine", "silver_mine", "iron_mine"]:
+			for i in range(plot_index + 1):
+				if build_slot_kinds[i] == kind:
+					mine_slot += 1
+		_create_building(kind, selected_plot, 1, mine_slot)
 		status_label.text = "%s ساخته شد." % str(cost.name)
 		_refresh_hud()
 		_save_city()
