@@ -1,6 +1,23 @@
 extends Node3D
 signal return_to_city
 
+const MONSTER_TEXTURES: Array[Texture2D] = [
+	preload("res://assets/monsters/stone_golem.svg"),
+	preload("res://assets/monsters/armored_scorpion.svg"),
+	preload("res://assets/monsters/royal_griffin.svg"),
+	preload("res://assets/monsters/desert_ogre.svg"),
+	preload("res://assets/monsters/turquoise_serpent.svg"),
+	preload("res://assets/monsters/fire_dragon.svg"),
+]
+const CAMP_TEXTURES: Array[Texture2D] = [
+	preload("res://assets/camps/raider_camp.svg"),
+	preload("res://assets/camps/fortified_outpost.svg"),
+	preload("res://assets/camps/cavern_lair.svg"),
+	preload("res://assets/camps/nomad_encampment.svg"),
+	preload("res://assets/camps/watchtower_camp.svg"),
+	preload("res://assets/camps/volcanic_nest.svg"),
+]
+
 var target_name := "اردوگاه دشمن"
 var target_type := "demon"
 var player_count := 8
@@ -58,6 +75,7 @@ func _build_arena() -> void:
 	add_child(sun)
 
 	_make_box(Vector3(0, 0.5, -8), Vector3(7, 1.0, 2.0), Color("#9c8060"))
+	_add_enemy_camp_visual()
 	for x in [-3.0, 3.0]:
 		_make_box(Vector3(x, 1.15, -8), Vector3(0.7, 2.3, 0.7), Color("#a18b6b"))
 	_make_box(Vector3(0, 0.18, 8), Vector3(12, 0.35, 0.6), Color("#78664c"))
@@ -96,8 +114,35 @@ func _spawn_armies() -> void:
 		var unit := _make_unit(Vector3(-5.0 + float(i % 5) * 0.7, 0, 7.0 + float(i / 5) * 0.8), Color("#8c4c35"))
 		player_units.append(unit)
 	for i in range(enemy_count):
-		var unit := _make_unit(Vector3(-2.0 + float(i % 4) * 1.3, 0, -4.5 - float(i / 4) * 0.8), Color("#45484a"))
+		var unit := _make_monster_unit(Vector3(-2.0 + float(i % 4) * 1.3, 0, -4.5 - float(i / 4) * 0.8), i)
 		enemy_units.append(unit)
+
+func _make_monster_unit(pos: Vector3, index: int) -> Node3D:
+	var root := Node3D.new()
+	root.position = pos
+	add_child(root)
+	var visual := Sprite3D.new()
+	visual.texture = MONSTER_TEXTURES[index % MONSTER_TEXTURES.size()]
+	visual.pixel_size = 0.00135
+	visual.position.y = 1.0
+	visual.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	visual.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	visual.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	visual.shaded = false
+	root.add_child(visual)
+	return root
+
+func _add_enemy_camp_visual() -> void:
+	var camp := Sprite3D.new()
+	var camp_index := absi(hash(target_name)) % CAMP_TEXTURES.size()
+	camp.texture = CAMP_TEXTURES[camp_index]
+	camp.pixel_size = 0.006
+	camp.position = Vector3(0, 3.0, -10.5)
+	camp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	camp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	camp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	camp.shaded = false
+	add_child(camp)
 
 func _make_unit(pos: Vector3, tint: Color) -> Node3D:
 	var root := Node3D.new()
