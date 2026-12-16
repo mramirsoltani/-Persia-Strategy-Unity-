@@ -39,6 +39,82 @@ var city_list: VBoxContainer
 var content_box: VBoxContainer
 var back_button: Button
 var current_level := "globe"
+## Route entries carry start/destination lon-lat coordinates, owner and event.
+var march_routes: Array[Dictionary] = []
+
+func set_march_routes(routes: Array[Dictionary]) -> void:
+	march_routes = routes.duplicate(true)
+	if is_instance_valid(globe_view):
+		globe_view.queue_redraw()
+
+func _route_color(route: Dictionary) -> Color:
+	var event_type := str(route.get("event", "march"))
+	if event_type == "attack" or event_type == "spy":
+		return Color("#ef4444")
+	match str(route.get("owner", "other")):
+		"player": return Color("#21d4cf")
+		"ally": return Color("#35c66b")
+		_: return Color("#f2f4f7")
+
+func _draw_route_arrow(points: PackedVector2Array, color: Color) -> void:
+	if points.size() < 2:
+		return
+	var step := maxi(2, int(points.size() / 5))
+	for i in range(step, points.size() - 1, step):
+		var direction := (points[i] - points[i - 1]).normalized()
+		if direction.length_squared() < 0.01:
+			continue
+		var side := Vector2(-direction.y, direction.x)
+		var tip := points[i]
+		var back := tip - direction * 7.0
+		globe_view.draw_colored_polygon(PackedVector2Array([tip, back + side * 3.5, back - side * 3.5]), color)
+
+func _draw_geo_route(start: Vector2, finish: Vector2, center: Vector2, radius: float, color: Color, width: float) -> void:
+	# Draw only continuous visible-side segments. Never bridge the hidden hemisphere.
+	var segment := PackedVector2Array()
+	for i in range(81):
+		var t := float(i) / 80.0
+		var geo := start.lerp(finish, t)
+		var projected := _project_geo(geo.x, geo.y, center, radius)
+		if projected.visible:
+			segment.append(projected.point)
+		elif segment.size() > 1:
+			globe_view.draw_polyline(segment, color, width, true)
+			if width > 2.0:
+				_draw_route_arrow(segment, color)
+			segment = PackedVector2Array()
+	if segment.size() > 1:
+		globe_view.draw_polyline(segment, color, width, true)
+		if width > 2.0:
+			_draw_route_arrow(segment, color)
+
+func _draw_march_route(route: Dictionary, center: Vector2, radius: float) -> void:
+	if not route.has("start") or not route.has("destination"):
+		return
+	var start: Vector2 = route.start
+	var finish: Vector2 = route.destination
+	var color := _route_color(route)
+	_draw_geo_route(start, finish, center, radius, color, 2.2)
+	_draw_geo_route(finish, start, center, radius, color.darkened(0.12), 1.5)
+	# Optional server timestamps animate a marker along the outbound and return legs.
+	var duration := int(route.get("duration_seconds", 0))
+	if duration > 0 and route.has("started_at"):
+		var elapsed := maxf(0.0, float(Time.get_unix_time_from_system()) - float(route.started_at))
+		var leg_progress := fposmod(elapsed, float(duration) * 2.0) / float(duration)
+		var t := leg_progress if leg_progress <= 1.0 else 2.0 - leg_progress
+		var moving_geo := start.lerp(finish, clampf(t, 0.0, 1.0))
+		var moving_point := _project_geo(moving_geo.x, moving_geo.y, center, radius)
+		if moving_point.visible:
+			globe_view.draw_circle(moving_point.point, 5.0, color)
+			globe_view.draw_arc(moving_point.point, 8.0, 0.0, TAU, 24, color.lightened(0.25), 1.5, true)
+
+func _process(_delta: float) -> void:
+	if not visible or not is_instance_valid(globe_view):
+		return
+	for route in march_routes:
+		if route.has("started_at") and route.has("duration_seconds") and int(route.duration_seconds) > 0:
+			globe_view.queue_redraw()
+			return
 
 func _ready() -> void:
 	layer = 20
@@ -145,6 +221,12 @@ func _show_globe() -> void:
 	scale_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	scale_note.add_theme_font_size_override("font_size", 12)
 	side.add_child(scale_note)
+	var route_legend := Label.new()
+	route_legend.text = "مسیرها: فیروزه‌ای شما • سبز متحدان • سفید سایرین • قرمز حمله/جاسوسی"
+	route_legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	route_legend.add_theme_font_size_override("font_size", 12)
+	route_legend.add_theme_color_override("font_color", Color("#d6e1e7"))
+	side.add_child(route_legend)
 
 func _project_geo(lon: float, lat: float, center: Vector2, radius: float) -> Dictionary:
 	var lon_r := deg_to_rad(lon + rotation_degrees)
@@ -188,6 +270,8 @@ func _draw_globe() -> void:
 			globe_view.draw_colored_polygon(poly, Color("#77966e"))
 			globe_view.draw_polyline(poly, Color("#b5c29a"), 1.0, true)
 	globe_view.draw_circle(center + Vector2(-radius*0.28,-radius*0.3), radius*0.13, Color("#ffffff0b"))
+	for route in march_routes:
+		_draw_march_route(route, center, radius)
 	for country in COUNTRY_CENTERS:
 		var geo: Vector2 = COUNTRY_CENTERS[country]
 		var p := _project_geo(geo.x, geo.y, center, radius)

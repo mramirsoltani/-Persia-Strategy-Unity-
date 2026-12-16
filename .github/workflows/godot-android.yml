@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - godot-migration
+      - feature/core-game-rules
     paths:
       - "Godot/**"
       - "tools/generate_persian_buildings.py"
@@ -12,6 +13,11 @@ on:
 
 permissions:
   contents: read
+
+# Keep Android builds for this branch serialized; each push builds the latest art changes.
+concurrency:
+  group: persia-strategy-android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-android:

@@ -1,10 +1,29 @@
 extends Node3D
 signal return_to_city
 
+const MONSTER_TEXTURES: Array[Texture2D] = [
+	preload("res://assets/monsters/stone_golem.svg"),
+	preload("res://assets/monsters/armored_scorpion.svg"),
+	preload("res://assets/monsters/royal_griffin.svg"),
+	preload("res://assets/monsters/desert_ogre.svg"),
+	preload("res://assets/monsters/turquoise_serpent.svg"),
+	preload("res://assets/monsters/fire_dragon.svg"),
+]
+const CAMP_TEXTURES: Array[Texture2D] = [
+	preload("res://assets/camps/raider_camp.svg"),
+	preload("res://assets/camps/fortified_outpost.svg"),
+	preload("res://assets/camps/cavern_lair.svg"),
+	preload("res://assets/camps/nomad_encampment.svg"),
+	preload("res://assets/camps/watchtower_camp.svg"),
+	preload("res://assets/camps/volcanic_nest.svg"),
+]
+
 var target_name := "اردوگاه دشمن"
 var target_type := "demon"
 var player_count := 8
 var enemy_count := 6
+var enemy_level := 1
+var camp_level := 1
 var player_units: Array[Node3D] = []
 var enemy_units: Array[Node3D] = []
 var battle_running := true
@@ -12,9 +31,11 @@ var tick := 0.0
 var battle_label: Label
 var result_label: Label
 
-func configure_battle(name: String, kind: String, troops: int, rally: bool = false) -> void:
+func configure_battle(name: String, kind: String, troops: int, rally: bool = false, level: int = 1) -> void:
 	target_name = name
 	target_type = kind
+	enemy_level = clampi(level, 1, PersiaGameRules.MONSTER_MAX_LEVEL)
+	camp_level = enemy_level
 	player_count = clampi(troops, 1, 100)
 	enemy_count = 8 if kind == "castle" else 6
 	if rally:
@@ -58,6 +79,7 @@ func _build_arena() -> void:
 	add_child(sun)
 
 	_make_box(Vector3(0, 0.5, -8), Vector3(7, 1.0, 2.0), Color("#9c8060"))
+	_add_enemy_camp_visual()
 	for x in [-3.0, 3.0]:
 		_make_box(Vector3(x, 1.15, -8), Vector3(0.7, 2.3, 0.7), Color("#a18b6b"))
 	_make_box(Vector3(0, 0.18, 8), Vector3(12, 0.35, 0.6), Color("#78664c"))
@@ -78,7 +100,7 @@ func _build_hud() -> void:
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
 	var title := Label.new()
-	title.text = "لشکرکشی به " + target_name
+	title.text = "لشکرکشی به " + target_name + "  •  سطح " + str(enemy_level) + "/۳۰"
 	title.add_theme_font_size_override("font_size", 22)
 	col.add_child(title)
 	battle_label = Label.new()
@@ -96,8 +118,40 @@ func _spawn_armies() -> void:
 		var unit := _make_unit(Vector3(-5.0 + float(i % 5) * 0.7, 0, 7.0 + float(i / 5) * 0.8), Color("#8c4c35"))
 		player_units.append(unit)
 	for i in range(enemy_count):
-		var unit := _make_unit(Vector3(-2.0 + float(i % 4) * 1.3, 0, -4.5 - float(i / 4) * 0.8), Color("#45484a"))
+		var unit := _make_monster_unit(Vector3(-2.0 + float(i % 4) * 1.3, 0, -4.5 - float(i / 4) * 0.8), i)
 		enemy_units.append(unit)
+
+func _make_monster_unit(pos: Vector3, index: int) -> Node3D:
+	var root := Node3D.new()
+	root.position = pos
+	add_child(root)
+	var visual := Sprite3D.new()
+	visual.texture = MONSTER_TEXTURES[index % MONSTER_TEXTURES.size()]
+	visual.pixel_size = 0.00135
+	var visual_stage := PersiaGameRules.monster_visual_stage(enemy_level)
+	var stage_tints := [Color("#ffffff"), Color("#f0dfc0"), Color("#e8d19b"), Color("#d7c6a5"), Color("#f1d58a")]
+	visual.modulate = stage_tints[visual_stage]
+	# Keep creature dimensions natural across all levels; progression is shown through tier detail and combat stats.
+	visual.position.y = 1.0
+	visual.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	visual.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	visual.shaded = false
+	root.add_child(visual)
+	return root
+
+func _add_enemy_camp_visual() -> void:
+	var camp := Sprite3D.new()
+	var camp_index := absi(hash(target_name)) % CAMP_TEXTURES.size()
+	camp.texture = CAMP_TEXTURES[camp_index]
+	camp.pixel_size = 0.006
+	var camp_stage := PersiaGameRules.monster_visual_stage(camp_level)
+	var camp_tints := [Color("#ffffff"), Color("#e7dcc6"), Color("#d9c99e"), Color("#c8bda7"), Color("#e2c47f")]
+	camp.modulate = camp_tints[camp_stage]
+	camp.position = Vector3(0, 3.0, -10.5)
+	camp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	camp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	camp.shaded = false
+	add_child(camp)
 
 func _make_unit(pos: Vector3, tint: Color) -> Node3D:
 	var root := Node3D.new()
@@ -141,13 +195,16 @@ func _resolve_round() -> void:
 	if player_units.is_empty() or enemy_units.is_empty():
 		_finish_battle()
 		return
+	var monster_power_ratio := float(PersiaGameRules.monster_power(enemy_level)) / 100.0
+	var camp_defense_ratio := float(PersiaGameRules.camp_defense(camp_level)) / 120.0
+	var enemy_power_ratio := (monster_power_ratio + camp_defense_ratio) * 0.5
 	var count := mini(player_units.size(), maxi(1, int(ceil(float(enemy_units.size()) / 2.0))))
 	for i in range(count):
 		if enemy_units.is_empty():
 			break
 		var victim: Node3D = enemy_units.pop_back()
 		victim.queue_free()
-	for i in range(mini(enemy_units.size(), maxi(1, int(ceil(float(player_units.size()) / 4.0))))):
+	for i in range(mini(enemy_units.size(), maxi(1, int(ceil(float(player_units.size()) / 4.0 * enemy_power_ratio))))):
 		if player_units.is_empty():
 			break
 		var victim: Node3D = player_units.pop_back()
