@@ -611,10 +611,14 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 			var sprite := Sprite3D.new()
 			sprite.texture = texture
 			sprite.pixel_size = 0.0045
-			sprite.position = Vector3(0, 1.35, 0)
 			sprite.scale = Vector3.ONE * _model_scale_for(kind)
+			# The artwork's visible ground contact is near y=968 in its 1024px canvas.
+			# Lift each billboard by its own scaled half-height so its feet sit on the courtyard,
+			# rather than clipping through the ground or floating at a shared fixed height.
+			sprite.position = Vector3(0, 2.06 * sprite.scale.y, 0)
 			sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 			sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+			sprite.shaded = false
 			root.add_child(sprite)
 			return
 	# 3) Procedural fallback if neither GLB nor dedicated art is present.
