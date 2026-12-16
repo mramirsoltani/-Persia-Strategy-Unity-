@@ -847,7 +847,7 @@ func _show_training_amount_menu(troop_level: int) -> void:
 			training_queue_units = 0
 			status_label.text = "آموزش نیروهای سطح %d کامل شد." % troop_level
 		else:
-			status_label.text = "صف آموزش %d نیروی سطح %d آغاز شد؛ زمان کل پس از تخفیف چادرها: %d ثانیه." % [amount, troop_level, training_queue_remaining_seconds]
+			status_label.text = "صف آموزش %d نیروی سطح %d آغاز شد؛ زمان کل پس از تخفیف چادرها: %d ثانیه." % [amount, troop_level, int(ceil(training_queue_remaining_seconds))]
 		_refresh_hud()
 		_save_city()
 	)
