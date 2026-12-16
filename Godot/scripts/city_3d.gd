@@ -40,6 +40,7 @@ var silver := 0
 var castle_level := 1
 var rare_gold := 3
 var troops := 8
+var troops_by_level: Dictionary = {"1": 8}
 var training_queue_units := 0
 var training_queue_level := 1
 var training_queue_remaining_seconds := 0.0
@@ -137,9 +138,8 @@ func _process(delta: float) -> void:
 	if training_queue_units > 0 and training_queue_remaining_seconds > 0:
 		training_queue_remaining_seconds = maxf(0.0, training_queue_remaining_seconds - delta)
 		if training_queue_remaining_seconds <= 0.0:
-			troops += training_queue_units
-			status_label.text = "%d نیروی سطح %d آموزش دیدند." % [training_queue_units, training_queue_level]
-			training_queue_units = 0
+			_complete_training_queue()
+			status_label.text = "آموزش نیروهای صف کامل شد."
 			_refresh_hud()
 			_save_city()
 	_refresh_hud()
@@ -823,6 +823,16 @@ func _show_tent_menu(tent: Node3D) -> void:
 	add_child(menu)
 	menu.popup_centered(Vector2i(560, 420))
 
+func _complete_training_queue() -> void:
+	if training_queue_units <= 0:
+		return
+	var level_key := str(training_queue_level)
+	troops_by_level[level_key] = int(troops_by_level.get(level_key, 0)) + training_queue_units
+	troops += training_queue_units
+	training_queue_units = 0
+	training_queue_remaining_seconds = 0.0
+	_save_city()
+
 func _show_training_amount_menu(troop_level: int) -> void:
 	if PersiaBackend.is_authenticated():
 		status_label.text = "آموزش آنلاین تا اتصال صف آموزش به سرور غیرفعال است."
@@ -843,8 +853,7 @@ func _show_training_amount_menu(troop_level: int) -> void:
 		training_queue_units = amount
 		training_queue_remaining_seconds = RULES.training_queue_duration_seconds(troop_level, amount, _tent_levels())
 		if training_queue_remaining_seconds == 0:
-			troops += training_queue_units
-			training_queue_units = 0
+			_complete_training_queue()
 			status_label.text = "آموزش نیروهای سطح %d کامل شد." % troop_level
 		else:
 			status_label.text = "صف آموزش %d نیروی سطح %d آغاز شد؛ زمان کل پس از تخفیف چادرها: %d ثانیه." % [amount, troop_level, int(ceil(training_queue_remaining_seconds))]
@@ -952,7 +961,8 @@ func _save_city() -> void:
 		"resources": {
 			"wood": wood, "stone": stone, "food": food, "water": water,
 			"coins": coins, "iron": iron, "silver": silver, "rare_gold": rare_gold,
-			"troops": troops
+			"troops": troops,
+			"troops_by_level": troops_by_level
 		},
 		"buildings": []
 	}
@@ -996,6 +1006,10 @@ func _load_city() -> bool:
 	for key in ["wood", "stone", "food", "water", "coins", "iron", "silver", "rare_gold", "troops"]:
 		if resources.has(key):
 			set(key, maxi(0, int(resources[key])))
+	if resources.get("troops_by_level", null) is Dictionary:
+		troops_by_level = resources["troops_by_level"].duplicate(true)
+	else:
+		troops_by_level = {"1": troops}
 	var training_state: Variant = parsed.get("training", {})
 	if training_state is Dictionary:
 		training_queue_units = clampi(int(training_state.get("queue_units", 0)), 0, 10000)
