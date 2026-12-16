@@ -757,12 +757,13 @@ func _try_select(screen_pos: Vector2) -> void:
 			if str(building.get_meta("kind", "")) == "military_tent":
 				_show_tent_menu(building)
 				return
-			if str(building.get_meta("kind", "")) == "gold_mine":
-				var mine_level := int(building.get_meta("level", 1))
-				status_label.text = "معدن طلا — سطح %d — تولید روزانه %d سکه" % [mine_level, 30 + maxi(0, mine_level - 1) * 35]
+			var selected_kind := str(building.get_meta("kind", ""))
+			if selected_kind in ["farm", "lumber", "gold_mine", "silver_mine", "iron_mine"]:
 				_show_upgrade_menu(building)
 			else:
-				_show_upgrade_menu(building)
+				var fixed_data: Dictionary = BUILDING_COSTS.get(selected_kind, {})
+				var fixed_name := str(fixed_data.get("name", "ساختمان"))
+				status_label.text = "%s داخل قلعه ثابت است؛ ظاهر آن با ارتقای قلعه تغییر نمی‌کند و فقط دیوارهای قلعه ارتقا می‌یابند." % fixed_name
 			return
 	for pos in build_slot_positions:
 		if Vector2(hit.x - pos.x, hit.z - pos.z).length() < 2.0 and not _building_near(pos, 2.5):
