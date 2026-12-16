@@ -93,6 +93,24 @@ func _draw_march_route(route: Dictionary, center: Vector2, radius: float) -> voi
 	if inbound.size() > 1:
 		globe_view.draw_polyline(inbound, color.darkened(0.12), 1.5, true)
 		_draw_route_arrow(inbound, color)
+	# Optional server timestamps animate a small marker out to the target and back.
+	var duration := int(route.get("duration_seconds", 0))
+	if duration > 0 and route.has("started_at"):
+		var elapsed := maxf(0.0, float(Time.get_unix_time_from_system()) - float(route.started_at))
+		var leg_progress := fposmod(elapsed, float(duration) * 2.0) / float(duration)
+		var moving_out := leg_progress <= 1.0
+		var t := leg_progress if moving_out else 2.0 - leg_progress
+		var moving_geo := start.lerp(finish, clampf(t, 0.0, 1.0))
+		var moving_point := _project_geo(moving_geo.x, moving_geo.y, center, radius)
+		if moving_point.visible:
+			globe_view.draw_circle(moving_point.point, 5.0, color)
+			globe_view.draw_arc(moving_point.point, 8.0, 0.0, TAU, 24, color.lightened(0.25), 1.5, true)
+
+func _process(_delta: float) -> void:
+	for route in march_routes:
+		if route.has("started_at") and route.has("duration_seconds") and int(route.duration_seconds) > 0:
+			globe_view.queue_redraw()
+			return
 
 func _ready() -> void:
 	layer = 20
