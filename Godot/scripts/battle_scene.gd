@@ -195,7 +195,9 @@ func _resolve_round() -> void:
 	if player_units.is_empty() or enemy_units.is_empty():
 		_finish_battle()
 		return
-	var enemy_power_ratio := float(PersiaGameRules.monster_power(enemy_level)) / 100.0
+	var monster_power_ratio := float(PersiaGameRules.monster_power(enemy_level)) / 100.0
+	var camp_defense_ratio := float(PersiaGameRules.camp_defense(camp_level)) / 120.0
+	var enemy_power_ratio := (monster_power_ratio + camp_defense_ratio) * 0.5
 	var count := mini(player_units.size(), maxi(1, int(ceil(float(enemy_units.size()) / 2.0))))
 	for i in range(count):
 		if enemy_units.is_empty():
