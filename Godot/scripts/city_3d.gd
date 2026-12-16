@@ -1,1 +1,372 @@
-PLACEHOLDER_WILL_FAIL
+extends Node3D
+## Persia Strategy 3D city — OSS model path (Vinish/Kenney scales)
+
+const SAVE_PATH := "user://persia_3d_city.json"
+const BUILDING_COSTS := {
+	"lumber": {"name":"چوب‌بری", "wood":0, "stone":0},
+	"farm": {"name":"مزرعه غذا", "wood":80, "stone":25},
+	"gold_mine": {"name":"معدن طلا", "wood":180, "stone":160},
+	"silver_mine": {"name":"معدن نقره", "wood":145, "stone":120},
+	"iron_mine": {"name":"معدن آهن", "wood":120, "stone":105},
+	"well": {"name":"چشمه", "wood":70, "stone":45},
+	"barracks": {"name":"پیاده‌نظام", "wood":120, "stone":80},
+	"market": {"name":"بازار", "wood":130, "stone":100},
+	"gate": {"name":"دروازه", "wood":110, "stone":145},
+	"tower": {"name":"برج دفاعی", "wood":100, "stone":110},
+	"storehouse": {"name":"انبار", "wood":85, "stone":55},
+	"academy": {"name":"دانشگاه", "wood":160, "stone":130},
+}
+const WOOD := Color("#805638")
+const WOOD_LIGHT := Color("#b58a59")
+const STONE := Color("#999487")
+const STONE_LIGHT := Color("#c7c0ad")
+const TURQUOISE := Color("#287f83")
+const GOLD := Color("#d5aa55")
+const DARK := Color("#34342e")
+
+var wood := 620
+var stone := 420
+var food := 500
+var water := 300
+var coins := 450
+var iron := 0
+var silver := 0
+var rare_gold := 3
+var troops := 8
+var buildings: Array[Node3D] = []
+var soldiers: Array[Node3D] = []
+var camera: Camera3D
+var camera_pivot: Node3D
+var drag_active := false
+var drag_last := Vector2.ZERO
+var elapsed := 0.0
+var resource_label: Label
+var status_label: Label
+var world_map_overlay: CanvasLayer
+var build_slot_positions: Array[Vector3] = []
+var slot_markers: Array[Node3D] = []
+var selected_plot := Vector3.ZERO
+var has_selected_plot := false
+var selected_building: Node3D
+var _model_cache: Dictionary = {}
+const MODEL_DIR := "res://assets/models/"
+const MODEL_SCALE := {
+	"citadel": 0.55,
+	"tower": 0.7,
+	"spy_tower": 1.2,
+	"gate": 1.4,
+	"barracks": 0.65,
+	"market": 0.65,
+	"storehouse": 0.7,
+	"academy": 0.65,
+	"lumber": 0.65,
+	"farm": 0.65,
+	"well": 0.75,
+	"gold_mine": 0.7,
+	"silver_mine": 0.7,
+	"iron_mine": 0.7,
+}
+const MODEL_ALIAS := {"mine": "iron_mine"}
+
+func _ready() -> void:
+	_preload_common_models()
+	_build_world()
+	_build_camera()
+	_build_hud()
+	_spawn_initial_city()
+	_setup_build_slots()
+	_refresh_hud()
+	set_process(true)
+
+func _preload_common_models() -> void:
+	for k in ["citadel", "barracks", "tower", "storehouse", "market", "gate", "lumber", "farm", "well", "iron_mine"]:
+		_get_cached_model(k)
+
+func _process(delta: float) -> void:
+	elapsed += delta
+	if elapsed >= 5.0:
+		elapsed = 0.0
+		for b in buildings:
+			if not is_instance_valid(b):
+				continue
+			match str(b.get_meta("kind", "")):
+				"lumber": wood += int(b.get_meta("level", 1)) * 3
+				"farm": food += int(b.get_meta("level", 1)) * 3
+				"well": water += int(b.get_meta("level", 1)) * 2
+				"iron_mine": iron += int(b.get_meta("level", 1)) * 2
+				"silver_mine": silver += int(b.get_meta("level", 1)) * 2
+		_refresh_hud()
+
+func _build_world() -> void:
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color("#40515a")
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color("#b8c0c2")
+	e.ambient_light_energy = 0.38
+	env.environment = e
+	add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-42, -34, 0)
+	sun.light_color = Color("#fff1dc")
+	sun.light_energy = 0.92
+	sun.shadow_enabled = true
+	add_child(sun)
+	_box(self, Vector3(-3, -0.55, 3), Vector3(110, 1, 110), Color("#59644f"), "Terrain")
+	_box(self, Vector3(5, -0.015, -5), Vector3(30, 0.12, 30), Color("#827d70"), "Courtyard")
+	_box(self, Vector3(5, 0.055, -5), Vector3(25, 0.08, 25), Color("#a39b89"), "Paving")
+	_box(self, Vector3(5, 0.18, 2.5), Vector3(5.2, 0.06, 3.0), Color("#3a7d8a"), "Howz")
+	_make_wall_ring()
+
+func _make_wall_ring() -> void:
+	var c := Vector3(5, 0, -5)
+	var half := 12.0
+	_box(self, c + Vector3(0, 1.2, -half), Vector3(half * 2 + 2, 2.4, 1.2), STONE, "WallN")
+	_box(self, c + Vector3(0, 1.2, half), Vector3(half * 2 + 2, 2.4, 1.2), STONE, "WallS")
+	_box(self, c + Vector3(-half, 1.2, 0), Vector3(1.2, 2.4, half * 2), STONE, "WallW")
+	_box(self, c + Vector3(half, 1.2, 0), Vector3(1.2, 2.4, half * 2), STONE, "WallE")
+	for corner in [Vector3(-half, 0, -half), Vector3(half, 0, -half), Vector3(-half, 0, half), Vector3(half, 0, half)]:
+		_cylinder(self, c + corner + Vector3(0, 1.5, 0), 0.9, 3.0, STONE_LIGHT, 12)
+		_dome(self, c + corner + Vector3(0, 3.2, 0), 0.7, TURQUOISE)
+	_box(self, c + Vector3(0, 1.0, half), Vector3(3.5, 2.0, 1.6), STONE_LIGHT, "MainGate")
+
+func _build_camera() -> void:
+	camera_pivot = Node3D.new()
+	add_child(camera_pivot)
+	camera = Camera3D.new()
+	camera.position = Vector3(0, 31, 34)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 36.5
+	camera.far = 220.0
+	camera_pivot.add_child(camera)
+	camera.look_at(Vector3(-3, 0, 3), Vector3.UP)
+	camera.make_current()
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(root)
+	var top := PanelContainer.new()
+	top.anchor_left = 0.015
+	top.anchor_right = 0.985
+	top.anchor_top = 0.015
+	top.anchor_bottom = 0.1
+	root.add_child(top)
+	var row := HBoxContainer.new()
+	top.add_child(row)
+	var title := Label.new()
+	title.text = "فرمانروایی پارس"
+	title.add_theme_font_size_override("font_size", 22)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	resource_label = Label.new()
+	resource_label.add_theme_font_size_override("font_size", 15)
+	row.add_child(resource_label)
+	status_label = Label.new()
+	status_label.text = "زمین را بکشید. جای خالی را لمس کنید."
+	status_label.anchor_top = 0.9
+	status_label.anchor_bottom = 0.98
+	status_label.anchor_left = 0.02
+	status_label.anchor_right = 0.98
+	root.add_child(status_label)
+	var map_btn := Button.new()
+	map_btn.text = "نقشه جهان"
+	map_btn.pressed.connect(_open_world_map)
+	row.add_child(map_btn)
+
+func _open_world_map() -> void:
+	if world_map_overlay == null:
+		var scr = load("res://scripts/world_map_overlay.gd")
+		if scr:
+			world_map_overlay = scr.new()
+			add_child(world_map_overlay)
+	if world_map_overlay and world_map_overlay.has_method("show_map"):
+		world_map_overlay.show_map()
+
+func _setup_build_slots() -> void:
+	var slots := [
+		Vector3(-5, 0, -14), Vector3(1, 0, -14), Vector3(9, 0, -14), Vector3(15, 0, -14),
+		Vector3(-5, 0, -8), Vector3(15, 0, -8), Vector3(15, 0, -1), Vector3(1, 0, 3),
+		Vector3(-20, 0, -12), Vector3(-26, 0, -12), Vector3(-20, 0, 9), Vector3(-26, 0, 9),
+		Vector3(-10, 0, 19), Vector3(2, 0, 19), Vector3(14, 0, 19), Vector3(8, 0, 25)
+	]
+	for pos in slots:
+		build_slot_positions.append(pos)
+		var m := Node3D.new()
+		m.position = pos + Vector3(0, 0.1, 0)
+		add_child(m)
+		slot_markers.append(m)
+	_refresh_build_slots()
+
+func _building_near(pos: Vector3, r: float) -> bool:
+	for b in buildings:
+		if is_instance_valid(b) and Vector2(b.position.x - pos.x, b.position.z - pos.z).length() < r:
+			return true
+	return false
+
+func _refresh_build_slots() -> void:
+	for i in range(build_slot_positions.size()):
+		if i < slot_markers.size() and is_instance_valid(slot_markers[i]):
+			slot_markers[i].visible = not _building_near(build_slot_positions[i], 2.7)
+
+func _spawn_initial_city() -> void:
+	_create_building("citadel", Vector3(5, 0, -8), 1)
+	_create_building("barracks", Vector3(13, 0, -2), 1)
+	_create_building("tower", Vector3(-3, 0, -2), 1)
+	_create_building("storehouse", Vector3(13, 0, -12), 1)
+	_create_building("market", Vector3(1, 0, 3), 1)
+	_create_building("gate", Vector3(5, 0, 8), 1)
+	_create_building("lumber", Vector3(-20, 0, -5), 1)
+	_create_building("farm", Vector3(-20, 0, 2), 1)
+	_create_building("well", Vector3(-26, 0, 2), 1)
+	_create_building("iron_mine", Vector3(-26, 0, -5), 1)
+
+func _create_building(kind: String, pos: Vector3, level: int) -> Node3D:
+	var root := Node3D.new()
+	root.position = pos
+	root.set_meta("kind", kind)
+	root.set_meta("level", level)
+	add_child(root)
+	buildings.append(root)
+	_building_model(root, kind, level)
+	_refresh_build_slots()
+	return root
+
+func _get_cached_model(kind: String) -> PackedScene:
+	var key := str(MODEL_ALIAS.get(kind, kind))
+	if _model_cache.has(key):
+		return _model_cache[key]
+	var path := MODEL_DIR + key + ".glb"
+	if not ResourceLoader.exists(path):
+		return null
+	var packed := load(path) as PackedScene
+	if packed != null:
+		_model_cache[key] = packed
+	return packed
+
+func _model_scale_for(kind: String) -> float:
+	return float(MODEL_SCALE.get(kind, 0.82))
+
+func _building_model(root: Node3D, kind: String, level: int) -> void:
+	var packed := _get_cached_model(kind)
+	if packed != null:
+		var inst := packed.instantiate() as Node3D
+		if inst != null:
+			var s := _model_scale_for(kind)
+			s *= 1.0 + minf(0.12, float(level - 1) * 0.008)
+			inst.scale = Vector3.ONE * s
+			inst.position = Vector3(0, 0.02, 0)
+			root.add_child(inst)
+			return
+	var h := 1.0 + float(level) * 0.045
+	var fp := 2.2 + float(level) * 0.025
+	var tier := WOOD if level <= 3 else (STONE if level <= 11 else STONE_LIGHT)
+	_box(root, Vector3(0, 0.12, 0), Vector3(fp, 0.24, fp), Color("#75664f"), "Found")
+	match kind:
+		"citadel":
+			var wh := 1.55 * h
+			_box(root, Vector3(0, wh * 0.5, 0), Vector3(3.6, wh, 3.6), tier, "Keep")
+			for corner in [Vector3(-1.55,0,-1.55), Vector3(1.55,0,-1.55), Vector3(-1.55,0,1.55), Vector3(1.55,0,1.55)]:
+				_cylinder(root, corner + Vector3(0, wh * 0.55, 0), 0.55, wh * 1.1, STONE_LIGHT, 12)
+				_dome(root, corner + Vector3(0, wh * 1.15, 0), 0.48, TURQUOISE)
+			_dome(root, Vector3(0, wh + 1.0, 0), 1.0, TURQUOISE)
+		"barracks":
+			_box(root, Vector3(0, 0.75 * h, 0), Vector3(fp * 1.15, 1.35 * h, fp * 0.85), tier, "Hall")
+			_roof(root, Vector3(0, 1.55 * h, 0), fp * 1.25, fp * 0.95, TURQUOISE)
+		"tower":
+			_cylinder(root, Vector3(0, 1.4 * h, 0), 0.55, 2.6 * h, tier, 14)
+			_dome(root, Vector3(0, 2.8 * h, 0), 0.55, TURQUOISE)
+		"gate":
+			_box(root, Vector3(-1.1, 1.1 * h, 0), Vector3(1.0, 2.0 * h, fp * 0.7), tier, "GL")
+			_box(root, Vector3(1.1, 1.1 * h, 0), Vector3(1.0, 2.0 * h, fp * 0.7), tier, "GR")
+			_box(root, Vector3(0, 0.85 * h, 0.2), Vector3(1.2, 1.5 * h, 0.15), DARK, "Door")
+		"market":
+			_box(root, Vector3(0, 0.15, 0), Vector3(fp * 1.2, 0.25, fp), STONE_LIGHT, "Plat")
+			_roof(root, Vector3(0, 1.7 * h, 0), fp * 1.3, fp * 1.1, TURQUOISE)
+		"storehouse":
+			_box(root, Vector3(0, 0.75 * h, 0), Vector3(fp, 1.3 * h, fp * 0.95), tier, "Body")
+		_:
+			_box(root, Vector3(0, 0.55 * h, 0), Vector3(fp * 0.85, 0.9 * h, fp * 0.85), tier, "Body")
+
+func _refresh_hud() -> void:
+	if resource_label:
+		resource_label.text = "چوب %d | سنگ %d | غذا %d | آب %d | آهن %d | سکه %d | نیرو %d" % [wood, stone, food, water, iron, coins, troops]
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		if camera_pivot:
+			camera_pivot.position.x -= sd.relative.x * 0.04
+			camera_pivot.position.z -= sd.relative.y * 0.04
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+			_try_select(mb.position)
+	elif event is InputEventMouseMotion and drag_active:
+		var mm := event as InputEventMouseMotion
+		if camera_pivot:
+			camera_pivot.position.x -= mm.relative.x * 0.04
+			camera_pivot.position.z -= mm.relative.y * 0.04
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		drag_active = true
+		drag_last = (event as InputEventMouseButton).position
+	elif event is InputEventMouseButton and not (event as InputEventMouseButton).pressed:
+		drag_active = false
+
+func _try_select(screen_pos: Vector2) -> void:
+	var from := camera.project_ray_origin(screen_pos)
+	var dir := camera.project_ray_normal(screen_pos)
+	if absf(dir.y) < 0.001:
+		return
+	var t := -from.y / dir.y
+	var hit := from + dir * t
+	for pos in build_slot_positions:
+		if Vector2(hit.x - pos.x, hit.z - pos.z).length() < 2.0 and not _building_near(pos, 2.5):
+			if wood >= 80 and stone >= 25:
+				wood -= 80
+				stone -= 25
+				_create_building("farm", pos, 1)
+				_refresh_hud()
+			return
+
+func _box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, _label: String) -> void:
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mi.mesh = mesh
+	mi.position = pos
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mi.material_override = mat
+	parent.add_child(mi)
+
+func _cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, color: Color, _segments: int = 12) -> void:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mi.mesh = mesh
+	mi.position = pos
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mi.material_override = mat
+	parent.add_child(mi)
+
+func _dome(parent: Node3D, pos: Vector3, radius: float, color: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 1.4
+	mi.mesh = mesh
+	mi.position = pos
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mi.material_override = mat
+	parent.add_child(mi)
+
+func _roof(parent: Node3D, pos: Vector3, w: float, d: float, color: Color) -> void:
+	_box(parent, pos, Vector3(w, 0.25, d), color, "Roof")
