@@ -107,6 +107,8 @@ func _draw_march_route(route: Dictionary, center: Vector2, radius: float) -> voi
 			globe_view.draw_arc(moving_point.point, 8.0, 0.0, TAU, 24, color.lightened(0.25), 1.5, true)
 
 func _process(_delta: float) -> void:
+	if not visible or not is_instance_valid(globe_view):
+		return
 	for route in march_routes:
 		if route.has("started_at") and route.has("duration_seconds") and int(route.duration_seconds) > 0:
 			globe_view.queue_redraw()
