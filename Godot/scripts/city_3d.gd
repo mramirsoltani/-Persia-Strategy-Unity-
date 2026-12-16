@@ -867,8 +867,7 @@ func _show_upgrade_menu(building: Node3D) -> void:
 	var level := int(building.get_meta("level", 1))
 	if kind == "military_tent":
 		var capacity_gain := RULES.TENT_TRAINING_CAPACITY_PER_UPGRADE
-		status_label.text = "چادر نظامی سطح %d؛ با ارتقای بعدی ظرفیت صف آموزش %d نفر بیشتر و زمان کل صف ۵ دقیقه کمتر می‌شود." % [level, capacity_gain]
-		return
+		status_label.text = "چادر نظامی سطح %d؛ ارتقای بعدی ظرفیت صف را %d نفر بیشتر و زمان کل صف را ۵ دقیقه کمتر می‌کند." % [level, capacity_gain]
 	if kind == "gold_mine":
 		var daily_coins := RULES.gold_mine_daily_coins(level)
 		if level >= 16:
