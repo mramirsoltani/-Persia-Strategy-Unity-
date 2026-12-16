@@ -591,7 +591,25 @@ func _model_scale_for(kind: String) -> float:
 	return float(MODEL_SCALE.get(kind, 0.82))
 
 func _building_model(root: Node3D, kind: String, level: int) -> void:
-	# 1) Try cached GLB (one disk load per kind for the whole session)
+	# Prefer the dedicated, high-resolution transparent building artwork.
+	# This prevents low-detail prototype GLB meshes from overriding the intended art.
+	var sprite_path := "res://assets/buildings/" + kind + ".svg"
+	if ResourceLoader.exists(sprite_path):
+		var texture := load(sprite_path) as Texture2D
+		if texture != null:
+			var sprite := Sprite3D.new()
+			sprite.texture = texture
+			sprite.pixel_size = 0.0045
+			sprite.scale = Vector3.ONE * _model_scale_for(kind)
+			# Keep the artwork's visible ground contact aligned with the courtyard.
+			sprite.position = Vector3(0, 2.06 * sprite.scale.y, 0)
+			sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+			sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+			sprite.shaded = false
+			root.add_child(sprite)
+			return
+
+	# GLB is now only a fallback when a dedicated image is missing.
 	var packed := _get_cached_model(kind)
 	if packed != null:
 		var inst := packed.instantiate() as Node3D
@@ -603,25 +621,8 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 			root.add_child(inst)
 			_add_level_details(root, kind, level, s)
 			return
-	# 2) Dedicated transparent isometric building sprite; keep the root selectable in 3D.
-	var sprite_path := "res://assets/buildings/" + kind + ".svg"
-	if ResourceLoader.exists(sprite_path):
-		var texture := load(sprite_path) as Texture2D
-		if texture != null:
-			var sprite := Sprite3D.new()
-			sprite.texture = texture
-			sprite.pixel_size = 0.0045
-			sprite.scale = Vector3.ONE * _model_scale_for(kind)
-			# The artwork's visible ground contact is near y=968 in its 1024px canvas.
-			# Lift each billboard by its own scaled half-height so its feet sit on the courtyard,
-			# rather than clipping through the ground or floating at a shared fixed height.
-			sprite.position = Vector3(0, 2.06 * sprite.scale.y, 0)
-			sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-			sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-			sprite.shaded = false
-			root.add_child(sprite)
-			return
-	# 3) Procedural fallback if neither GLB nor dedicated art is present.
+
+	# Last-resort procedural fallback if neither dedicated artwork nor GLB exists.
 	var h := 1.0 + float(level) * 0.045
 	var fp := 2.2 + float(level) * 0.025
 	var adobe_tier := Color("#ad7850")
@@ -664,7 +665,6 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 		_:
 			_box(root, Vector3(0, 0.55 * h, 0), Vector3(fp * 0.85, 0.9 * h, fp * 0.85), tier, "Body")
 			_box(root, Vector3(0, 1.1 * h, 0), Vector3(fp * 0.5, 0.2, fp * 0.5), WOOD_LIGHT, "Top")
-
 
 func _add_level_details(root: Node3D, kind: String, level: int, s: float) -> void:
 	# Five distinct visual eras across the 18 upgrade levels.
