@@ -96,6 +96,26 @@ const TROOP_POWER_SHARE: Dictionary = {
 }
 const MONSTER_VARIETY_COUNT: int = 30
 const CAMP_VARIETY_COUNT: int = 30
+const MONSTER_MAX_LEVEL: int = 30
+const MONSTER_VISUAL_STAGES: int = 5
+const LEVELS_PER_MONSTER_STAGE: int = 6
+
+## Levels 1-30 are grouped into five visual tiers; every six levels unlock a tier.
+static func monster_visual_stage(level: int) -> int:
+	return clampi(int(floor(float(clampi(level, 1, MONSTER_MAX_LEVEL) - 1) / LEVELS_PER_MONSTER_STAGE)), 0, MONSTER_VISUAL_STAGES - 1)
+
+## Gradual combat growth: level 1 is baseline; each level increases power and health.
+static func monster_power(level: int, base_power: float = 100.0) -> int:
+	var safe_level: int = clampi(level, 1, MONSTER_MAX_LEVEL)
+	return int(round(base_power * pow(1.13, safe_level - 1)))
+
+static func monster_health(level: int, base_health: float = 500.0) -> int:
+	var safe_level: int = clampi(level, 1, MONSTER_MAX_LEVEL)
+	return int(round(base_health * pow(1.12, safe_level - 1)))
+
+static func camp_defense(level: int, base_defense: float = 120.0) -> int:
+	var safe_level: int = clampi(level, 1, MONSTER_MAX_LEVEL)
+	return int(round(base_defense * pow(1.125, safe_level - 1)))
 const MONTHLY_THRONE_EVENT_DURATION_SECONDS: int = 10800
 
 const BUILDING_VISUAL_ERAS: Array[Dictionary] = [
