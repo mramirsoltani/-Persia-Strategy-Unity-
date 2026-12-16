@@ -1,3 +1,4 @@
+# Dedicated artwork takes priority over prototype geometry for city buildings.
 extends Node3D
 ## Persia Strategy 3D city — restored compact build (Clash-of-Empires track)
 
