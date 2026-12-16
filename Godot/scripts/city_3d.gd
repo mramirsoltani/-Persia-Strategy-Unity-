@@ -467,11 +467,16 @@ func _on_world_map_action(target_type: String, target_id: String, action: String
 	status_label.text = "%s برای %s انتخاب شد؛ اجرای مأموریت پس از اتصال سرور فعال می‌شود." % [action_name, target_id]
 
 func _setup_build_slots() -> void:
+	# 17 empty player plots: five farms, five lumberyards, and seven military camps.
+	# Their positions are grouped by use so the city layout stays readable.
 	var slots := [
-		# Only production plots and military tents can be placed by the player.
-		Vector3(-20, 0, -12), Vector3(-26, 0, -12), Vector3(-20, 0, -5), Vector3(-26, 0, -5),
-		Vector3(-20, 0, 3), Vector3(-26, 0, 3), Vector3(-20, 0, 11), Vector3(-26, 0, 11),
-		Vector3(-10, 0, 19), Vector3(-2, 0, 22), Vector3(7, 0, 22), Vector3(15, 0, 19)
+		# Five farm plots (western outer row).
+		Vector3(-22, 0, -14), Vector3(-22, 0, -7), Vector3(-22, 0, 0), Vector3(-22, 0, 7), Vector3(-22, 0, 14),
+		# Five lumber plots (second western row).
+		Vector3(-29, 0, -14), Vector3(-29, 0, -7), Vector3(-29, 0, 0), Vector3(-29, 0, 7), Vector3(-29, 0, 14),
+		# Seven military-tent plots along the southern approach.
+		Vector3(-16, 0, 24), Vector3(-11, 0, 24), Vector3(-6, 0, 24), Vector3(-1, 0, 24),
+		Vector3(4, 0, 24), Vector3(9, 0, 24), Vector3(14, 0, 24)
 	]
 	for pos in slots:
 		build_slot_positions.append(pos)
@@ -496,7 +501,7 @@ func _refresh_build_slots() -> void:
 			slot_markers[i].visible = not _building_near(build_slot_positions[i], 2.7)
 
 func _spawn_initial_city() -> void:
-	# Main city buildings are pre-placed and remain fixed; castle upgrades change the wall set only.
+	# Fixed landmark buildings never move; only the outer castle wall changes with castle level.
 	_create_building("citadel", Vector3(5, 0, -8), 1)
 	_create_building("barracks", Vector3(13, 0, -2), 1)
 	_create_building("tower", Vector3(-3, 0, -2), 1)
@@ -506,19 +511,13 @@ func _spawn_initial_city() -> void:
 	_create_building("gate", Vector3(5, 0, 8), 1)
 	_create_building("academy", Vector3(9, 0, 3), 1)
 	_create_building("well", Vector3(-3, 0, 3), 1)
-	_create_building("iron_mine", Vector3(9, 0, -8), 1)
-	_create_building("silver_mine", Vector3(1, 0, -14), 1)
-	# Five gold mines are fixed in the city layout; their level/production remains server-authoritative.
-	_create_building("gold_mine", Vector3(-5, 0, -14), 1, 1)
-	_create_building("gold_mine", Vector3(5, 0, -14), 1, 2)
-	_create_building("gold_mine", Vector3(9, 0, -14), 1, 3)
-	_create_building("gold_mine", Vector3(15, 0, -8), 1, 4)
-	_create_building("gold_mine", Vector3(15, 0, 3), 1, 5)
-	# Only these outer plots are intended for player placement.
-	_create_building("lumber", Vector3(-20, 0, -5), 1)
-	_create_building("farm", Vector3(-20, 0, 2), 1)
-	for i in range(6):
-		_create_building("military_tent", Vector3(-10.0 + float(i) * 4.0, 0, 25), 1)
+	# Fifteen fixed mining sites: five gold, five silver, and five iron.
+	var mine_rows := [-14.0, -7.0, 0.0, 7.0, 14.0]
+	for i in range(5):
+		_create_building("gold_mine", Vector3(22, 0, mine_rows[i]), 1, i + 1)
+		_create_building("silver_mine", Vector3(27, 0, mine_rows[i]), 1, i + 1)
+		_create_building("iron_mine", Vector3(32, 0, mine_rows[i]), 1, i + 1)
+	# The 17 farm/lumber/tent plots remain empty until the player builds on them.
 	for i in range(6):
 		soldiers.append(_make_soldier(Vector3(2.0 + float(i) * 0.45, 0, 1.0)))
 	for i in range(6):
@@ -529,8 +528,9 @@ func _create_building(kind: String, pos: Vector3, level: int, gold_mine_slot: in
 	root.position = pos
 	root.set_meta("kind", kind)
 	root.set_meta("level", level)
-	if kind == "gold_mine" and gold_mine_slot >= 1 and gold_mine_slot <= 5:
+	if kind in ["gold_mine", "silver_mine", "iron_mine"] and gold_mine_slot >= 1 and gold_mine_slot <= 5:
 		root.set_meta("slot", gold_mine_slot)
+		root.set_meta("mine_type", kind)
 	add_child(root)
 	buildings.append(root)
 	_building_model(root, kind, level)
