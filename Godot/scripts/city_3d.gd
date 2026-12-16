@@ -52,6 +52,7 @@ var resource_label: Label
 var status_label: Label
 var world_map_overlay: CanvasLayer
 var build_slot_positions: Array[Vector3] = []
+var build_slot_kinds: Array[String] = []
 var slot_markers: Array[Node3D] = []
 var selected_plot := Vector3.ZERO
 var has_selected_plot := false
@@ -478,8 +479,17 @@ func _setup_build_slots() -> void:
 		Vector3(-16, 0, 24), Vector3(-11, 0, 24), Vector3(-6, 0, 24), Vector3(-1, 0, 24),
 		Vector3(4, 0, 24), Vector3(9, 0, 24), Vector3(14, 0, 24)
 	]
-	for pos in slots:
+	var slot_kinds: Array[String] = []
+	for i in range(5):
+		slot_kinds.append("farm")
+	for i in range(5):
+		slot_kinds.append("lumber")
+	for i in range(7):
+		slot_kinds.append("military_tent")
+	for i in range(slots.size()):
+		var pos: Vector3 = slots[i]
 		build_slot_positions.append(pos)
+		build_slot_kinds.append(slot_kinds[i])
 		var m := Node3D.new()
 		m.position = pos + Vector3(0, 0.1, 0)
 		add_child(m)
@@ -735,8 +745,16 @@ func _show_build_menu(pos: Vector3) -> void:
 	has_selected_plot = true
 	var menu := PopupMenu.new()
 	var kinds: Array[String] = []
+	var plot_kind := ""
+	for i in range(build_slot_positions.size()):
+		if build_slot_positions[i].distance_to(pos) < 0.1:
+			plot_kind = build_slot_kinds[i]
+			break
+	if plot_kind.is_empty():
+		status_label.text = "نوع این زمین مشخص نیست؛ ساخت‌وساز انجام نشد."
+		return
 	for kind in BUILDING_COSTS.keys():
-		if not _is_player_placeable(str(kind)):
+		if str(kind) != plot_kind or not _is_player_placeable(str(kind)):
 			continue
 		kinds.append(str(kind))
 		var data: Dictionary = BUILDING_COSTS[kind]
