@@ -920,8 +920,6 @@ func _load_city() -> bool:
 		var raw_position: Variant = entry.get("position", [])
 		if (kind != "citadel" and not BUILDING_COSTS.has(kind)) or not (raw_position is Array) or raw_position.size() != 3:
 			continue
-		if kind != "citadel" and not BUILDING_COSTS.has(kind):
-			continue
 		if kind in ["gold_mine", "silver_mine", "iron_mine"] and int(restored_mines[kind]) >= 5:
 			continue
 		if kind == "citadel" and restored_citadels >= 1:
@@ -952,14 +950,16 @@ func _load_city() -> bool:
 
 func _ensure_fifteen_mining_sites(existing_counts: Dictionary = {}) -> void:
 	var counts := {"gold_mine": 0, "silver_mine": 0, "iron_mine": 0}
-	for key in counts.keys():
-		counts[key] = int(existing_counts.get(key, 0))
-	for building in buildings:
-		if not is_instance_valid(building):
-			continue
-		var kind := str(building.get_meta("kind", ""))
-		if counts.has(kind) and int(existing_counts.get(kind, -1)) < 0:
-			counts[kind] = int(counts[kind]) + 1
+	if existing_counts.is_empty():
+		for building in buildings:
+			if not is_instance_valid(building):
+				continue
+			var kind := str(building.get_meta("kind", ""))
+			if counts.has(kind):
+				counts[kind] = int(counts[kind]) + 1
+	else:
+		for key in counts.keys():
+			counts[key] = int(existing_counts.get(key, 0))
 	var rows := [-14.0, -7.0, 0.0, 7.0, 14.0]
 	var columns := {"gold_mine": 22.0, "silver_mine": 27.0, "iron_mine": 32.0}
 	for kind in ["gold_mine", "silver_mine", "iron_mine"]:
