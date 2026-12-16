@@ -1089,6 +1089,7 @@ func _load_city() -> bool:
 		return false
 	if restored_citadels == 0:
 		_create_building("citadel", Vector3(5, 0, -8), 1)
+	_ensure_fixed_landmarks()
 	
 	_refresh_build_slots()
 	return true
@@ -1096,6 +1097,32 @@ func _load_city() -> bool:
 
 ## Online layout synchronization. Server layout wins after the first successful fetch;
 ## an empty new account receives the current local prototype layout once.
+func _ensure_fixed_landmarks() -> void:
+	# Migrate older local saves by adding newly introduced fixed landmarks once.
+	var fixed_layout := {
+		"citadel": Vector3(5, 0, -8),
+		"barracks": Vector3(13, 0, -2),
+		"tower": Vector3(-3, 0, -2),
+		"spy_tower": Vector3(-3, 0, -12),
+		"storehouse": Vector3(13, 0, -12),
+		"market": Vector3(1, 0, 3),
+		"gate": Vector3(5, 0, 8),
+		"academy": Vector3(9, 0, 3),
+		"well": Vector3(-3, 0, 3),
+		"commanders_hall": Vector3(-11, 0, -11),
+		"hospital": Vector3(-11, 0, -2),
+		"siege_workshop": Vector3(20, 0, 7),
+		"alliance_hall": Vector3(20, 0, -11),
+	}
+	for kind in fixed_layout.keys():
+		var exists := false
+		for building in buildings:
+			if is_instance_valid(building) and str(building.get_meta("kind", "")) == str(kind):
+				exists = true
+				break
+		if not exists:
+			_create_building(str(kind), fixed_layout[kind], 1)
+
 func _current_city_layout() -> Array:
 	var snapshot: Array = []
 	for building in buildings:
