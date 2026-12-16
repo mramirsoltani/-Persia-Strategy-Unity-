@@ -218,6 +218,8 @@ func set_castle_level(value: int) -> void:
 		if child.name == "CastleWalls":
 			child.queue_free()
 	_make_wall_ring()
+	_refresh_build_slots()
+	_save_city()
 
 func _build_camera() -> void:
 	camera_pivot = Node3D.new()
@@ -518,9 +520,14 @@ func _building_near(pos: Vector3, r: float) -> bool:
 	return false
 
 func _refresh_build_slots() -> void:
+	var tent_number := 0
 	for i in range(build_slot_positions.size()):
+		var slot_unlocked := true
+		if build_slot_kinds[i] == "military_tent":
+			tent_number += 1
+			slot_unlocked = RULES.is_military_tent_unlocked(castle_level, tent_number)
 		if i < slot_markers.size() and is_instance_valid(slot_markers[i]):
-			slot_markers[i].visible = not _building_near(build_slot_positions[i], 2.7)
+			slot_markers[i].visible = slot_unlocked and not _building_near(build_slot_positions[i], 2.7)
 
 func _spawn_initial_city() -> void:
 	# Fixed landmark buildings never move; only the outer castle wall changes with castle level.
@@ -762,10 +769,20 @@ func _show_build_menu(pos: Vector3) -> void:
 	var menu := PopupMenu.new()
 	var kinds: Array[String] = []
 	var plot_kind := ""
+	var plot_index := -1
 	for i in range(build_slot_positions.size()):
 		if build_slot_positions[i].distance_to(pos) < 0.1:
 			plot_kind = build_slot_kinds[i]
+			plot_index = i
 			break
+	if plot_kind == "military_tent":
+		var tent_number := 0
+		for i in range(plot_index + 1):
+			if build_slot_kinds[i] == "military_tent":
+				tent_number += 1
+		if not RULES.is_military_tent_unlocked(castle_level, tent_number):
+			status_label.text = "این چادر در سطح %d قلعه آزاد می‌شود." % (RULES.MILITARY_TENT_FIRST_UNLOCK_CASTLE_LEVEL + tent_number - 1)
+			return
 	if plot_kind.is_empty():
 		status_label.text = "نوع این زمین مشخص نیست؛ ساخت‌وساز انجام نشد."
 		return
@@ -953,6 +970,7 @@ func _roof(parent: Node3D, pos: Vector3, w: float, d: float, color: Color) -> vo
 func _save_city() -> void:
 	var snapshot := {
 		"version": 1,
+		"castle_level": castle_level,
 		"training": {
 			"queue_units": training_queue_units,
 			"queue_level": training_queue_level,
@@ -998,6 +1016,7 @@ func _load_city() -> bool:
 	if not (parsed is Dictionary) or int(parsed.get("version", 0)) != 1:
 		push_warning("Persia Strategy: invalid local save; starting a fresh prototype city.")
 		return false
+	castle_level = clampi(int(parsed.get("castle_level", castle_level)), 1, RULES.MAX_CASTLE_LEVEL)
 	var resources: Variant = parsed.get("resources", {})
 	var saved_buildings: Variant = parsed.get("buildings", [])
 	if not (resources is Dictionary) or not (saved_buildings is Array) or saved_buildings.size() > MAX_SAVED_BUILDINGS:
