@@ -806,42 +806,53 @@ func _training_queue_capacity() -> int:
 func _show_tent_menu(tent: Node3D) -> void:
 	var level := int(tent.get_meta("level", 1))
 	var capacity := _training_queue_capacity()
-	var tent_levels := _tent_levels()
-	var time_per_unit := RULES.troop_training_seconds_per_unit(1)
-	status_label.text = "چادر نظامی سطح %d | ظرفیت صف آموزش: %d نفر | زمان هر نیروی سطح ۱: %d ثانیه | کاهش زمان کل به‌ازای هر ارتقای چادر: ۵ دقیقه" % [level, capacity, time_per_unit]
+	status_label.text = "چادر نظامی سطح %d | ظرفیت صف آموزش: %d نفر | ارتقای هر چادر: ۵ نفر ظرفیت بیشتر و ۵ دقیقه کاهش از زمان کل صف" % [level, capacity]
 	var menu := PopupMenu.new()
-	menu.add_item("آموزش ۱ سرباز سطح ۱", 1)
-	menu.add_item("آموزش ۱۰ سرباز سطح ۱", 10)
-	menu.add_item("آموزش حداکثر ظرفیت (%d نفر)" % capacity, capacity)
+	for troop_level in range(1, 17):
+		var unit_seconds := RULES.troop_training_seconds_per_unit(troop_level)
+		menu.add_item("انتخاب نیروی سطح %d — %d ثانیه برای هر نفر" % [troop_level, unit_seconds], troop_level)
 	menu.add_separator()
 	menu.add_item("ارتقای چادر به سطح %d" % (level + 1), 100000)
 	menu.id_pressed.connect(func(id: int):
 		if id == 100000:
 			_show_upgrade_menu(tent)
 			return
-		if PersiaBackend.is_authenticated():
-			status_label.text = "آموزش آنلاین تا اتصال صف آموزش به سرور غیرفعال است."
-			return
-		if training_queue_units > 0:
-			status_label.text = "ابتدا صف آموزش فعلی را تکمیل کنید."
-			return
-		var amount := mini(id, capacity)
+		if id >= 1 and id <= 16:
+			_show_training_amount_menu(id)
+	)
+	add_child(menu)
+	menu.popup_centered(Vector2i(560, 420))
+
+func _show_training_amount_menu(troop_level: int) -> void:
+	if PersiaBackend.is_authenticated():
+		status_label.text = "آموزش آنلاین تا اتصال صف آموزش به سرور غیرفعال است."
+		return
+	if training_queue_units > 0:
+		status_label.text = "ابتدا صف آموزش فعلی را تکمیل کنید."
+		return
+	var capacity := _training_queue_capacity()
+	var menu := PopupMenu.new()
+	menu.add_item("آموزش ۱ نیرو", 1)
+	menu.add_item("آموزش ۱۰ نیرو", 10)
+	menu.add_item("آموزش حداکثر ظرفیت (%d نفر)" % capacity, capacity)
+	menu.id_pressed.connect(func(amount_id: int):
+		var amount := mini(amount_id, capacity)
 		if amount <= 0:
 			return
-		training_queue_level = 1
+		training_queue_level = troop_level
 		training_queue_units = amount
-		training_queue_remaining_seconds = RULES.training_queue_duration_seconds(training_queue_level, amount, tent_levels)
+		training_queue_remaining_seconds = RULES.training_queue_duration_seconds(troop_level, amount, _tent_levels())
 		if training_queue_remaining_seconds == 0:
 			troops += training_queue_units
 			training_queue_units = 0
-			status_label.text = "آموزش نیروها کامل شد."
+			status_label.text = "آموزش نیروهای سطح %d کامل شد." % troop_level
 		else:
-			status_label.text = "صف آموزش %d سرباز آغاز شد؛ زمان کل: %d ثانیه." % [amount, training_queue_remaining_seconds]
+			status_label.text = "صف آموزش %d نیروی سطح %d آغاز شد؛ زمان کل پس از تخفیف چادرها: %d ثانیه." % [amount, troop_level, training_queue_remaining_seconds]
 		_refresh_hud()
 		_save_city()
 	)
 	add_child(menu)
-	menu.popup_centered(Vector2i(500, 220))
+	menu.popup_centered(Vector2i(500, 180))
 
 func _show_upgrade_menu(building: Node3D) -> void:
 	var selected_kind := str(building.get_meta("kind", ""))
