@@ -40,6 +40,9 @@ var silver := 0
 var castle_level := 1
 var rare_gold := 3
 var troops := 8
+var training_queue_units := 0
+var training_queue_level := 1
+var training_queue_remaining_seconds := 0
 var buildings: Array[Node3D] = []
 var soldiers: Array[Node3D] = []
 var camera: Camera3D
@@ -131,6 +134,15 @@ func _process(delta: float) -> void:
 				"iron_mine": iron += int(b.get_meta("level", 1)) * 2
 				"silver_mine": silver += int(b.get_meta("level", 1)) * 2
 		_refresh_hud()
+	if training_queue_units > 0 and training_queue_remaining_seconds > 0:
+		training_queue_remaining_seconds = maxi(0, training_queue_remaining_seconds - ceili(delta))
+		if training_queue_remaining_seconds == 0:
+			troops += training_queue_units
+			status_label.text = "%d نیروی سطح %d آموزش دیدند." % [training_queue_units, training_queue_level]
+			training_queue_units = 0
+			_refresh_hud()
+			_save_city()
+	_refresh_hud()
 	autosave_elapsed += delta
 	if autosave_elapsed >= AUTOSAVE_INTERVAL_SECONDS:
 		autosave_elapsed = 0.0
@@ -670,7 +682,8 @@ func _make_soldier(pos: Vector3) -> Node3D:
 
 func _refresh_hud() -> void:
 	if resource_label:
-		resource_label.text = "چوب %d | سنگ %d | غذا %d | آب %d | آهن %d | سکه %d | نیرو %d" % [wood, stone, food, water, iron, coins, troops]
+		var queue_text := " | صف آموزش: %d/%d ثانیه" % [training_queue_remaining_seconds, _training_queue_capacity()] if training_queue_units > 0 else ""
+		resource_label.text = "چوب %d | سنگ %d | غذا %d | آب %d | آهن %d | سکه %d | نیرو %d%s" % [wood, stone, food, water, iron, coins, troops, queue_text]
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -715,6 +728,9 @@ func _try_select(screen_pos: Vector2) -> void:
 		var radius := 2.8 if str(building.get_meta("kind", "")) == "citadel" else 1.9
 		if Vector2(hit.x - building.position.x, hit.z - building.position.z).length() < radius:
 			selected_building = building
+			if str(building.get_meta("kind", "")) == "military_tent":
+				_show_tent_menu(building)
+				return
 			if str(building.get_meta("kind", "")) == "gold_mine":
 				var mine_level := int(building.get_meta("level", 1))
 				status_label.text = "معدن طلا — سطح %d — تولید روزانه %d سکه" % [mine_level, 30 + maxi(0, mine_level - 1) * 35]
@@ -777,16 +793,71 @@ func _show_build_menu(pos: Vector3) -> void:
 	add_child(menu)
 	menu.popup_centered(Vector2i(520, min(620, 54 * kinds.size())))
 
+func _tent_levels() -> Array[int]:
+	var levels: Array[int] = []
+	for building in buildings:
+		if is_instance_valid(building) and str(building.get_meta("kind", "")) == "military_tent":
+			levels.append(int(building.get_meta("level", 1)))
+	return levels
+
+func _training_queue_capacity() -> int:
+	return RULES.training_queue_capacity(castle_level, _tent_levels())
+
+func _show_tent_menu(tent: Node3D) -> void:
+	var level := int(tent.get_meta("level", 1))
+	var capacity := _training_queue_capacity()
+	var tent_levels := _tent_levels()
+	var time_per_unit := RULES.troop_training_seconds_per_unit(1)
+	status_label.text = "چادر نظامی سطح %d | ظرفیت صف آموزش: %d نفر | زمان هر نیروی سطح ۱: %d ثانیه | کاهش زمان کل به‌ازای هر ارتقای چادر: ۵ دقیقه" % [level, capacity, time_per_unit]
+	var menu := PopupMenu.new()
+	menu.add_item("آموزش ۱ سرباز سطح ۱", 1)
+	menu.add_item("آموزش ۱۰ سرباز سطح ۱", 10)
+	menu.add_item("آموزش حداکثر ظرفیت (%d نفر)" % capacity, capacity)
+	menu.add_separator()
+	menu.add_item("ارتقای چادر به سطح %d" % (level + 1), 100000)
+	menu.id_pressed.connect(func(id: int):
+		if id == 100000:
+			_show_upgrade_menu(tent)
+			return
+		if PersiaBackend.is_authenticated():
+			status_label.text = "آموزش آنلاین تا اتصال صف آموزش به سرور غیرفعال است."
+			return
+		if training_queue_units > 0:
+			status_label.text = "ابتدا صف آموزش فعلی را تکمیل کنید."
+			return
+		var amount := mini(id, capacity)
+		if amount <= 0:
+			return
+		training_queue_level = 1
+		training_queue_units = amount
+		training_queue_remaining_seconds = RULES.training_queue_duration_seconds(training_queue_level, amount, tent_levels)
+		if training_queue_remaining_seconds == 0:
+			troops += training_queue_units
+			training_queue_units = 0
+			status_label.text = "آموزش نیروها کامل شد."
+		else:
+			status_label.text = "صف آموزش %d سرباز آغاز شد؛ زمان کل: %d ثانیه." % [amount, training_queue_remaining_seconds]
+		_refresh_hud()
+		_save_city()
+	)
+	add_child(menu)
+	menu.popup_centered(Vector2i(500, 220))
+
 func _show_upgrade_menu(building: Node3D) -> void:
 	var selected_kind := str(building.get_meta("kind", ""))
 	if not _is_player_placeable(selected_kind) and selected_kind != "gold_mine":
 		status_label.text = "این ساختمان از ابتدا در شهر قرار دارد؛ فقط دیوارهای قلعه با ارتقای قلعه تغییر ظاهر می‌دهند."
 		return
 	if PersiaBackend.is_authenticated() and str(building.get_meta("kind", "")) != "gold_mine":
+
 		status_label.text = "ارتقای آنلاین این ساختمان تا تعریف هزینه و زمان رسمی در سرور غیرفعال است."
 		return
 	var kind := str(building.get_meta("kind", ""))
 	var level := int(building.get_meta("level", 1))
+	if kind == "military_tent":
+		var capacity_gain := RULES.TENT_TRAINING_CAPACITY_PER_UPGRADE
+		status_label.text = "چادر نظامی سطح %d؛ با ارتقای بعدی ظرفیت صف آموزش %d نفر بیشتر و زمان کل صف ۵ دقیقه کمتر می‌شود." % [level, capacity_gain]
+		return
 	if kind == "gold_mine":
 		var daily_coins := RULES.gold_mine_daily_coins(level)
 		if level >= 16:
@@ -863,6 +934,11 @@ func _roof(parent: Node3D, pos: Vector3, w: float, d: float, color: Color) -> vo
 func _save_city() -> void:
 	var snapshot := {
 		"version": 1,
+		"training": {
+			"queue_units": training_queue_units,
+			"queue_level": training_queue_level,
+			"queue_remaining_seconds": training_queue_remaining_seconds
+		},
 		"resources": {
 			"wood": wood, "stone": stone, "food": food, "water": water,
 			"coins": coins, "iron": iron, "silver": silver, "rare_gold": rare_gold,
@@ -910,6 +986,13 @@ func _load_city() -> bool:
 	for key in ["wood", "stone", "food", "water", "coins", "iron", "silver", "rare_gold", "troops"]:
 		if resources.has(key):
 			set(key, maxi(0, int(resources[key])))
+	var training_state: Variant = parsed.get("training", {})
+	if training_state is Dictionary:
+		training_queue_units = clampi(int(training_state.get("queue_units", 0)), 0, 10000)
+		training_queue_level = clampi(int(training_state.get("queue_level", 1)), 1, 100)
+		training_queue_remaining_seconds = maxi(0, int(training_state.get("queue_remaining_seconds", 0)))
+		if training_queue_units == 0:
+			training_queue_remaining_seconds = 0
 	var restored := 0
 	var restored_mines := {"gold_mine": 0, "silver_mine": 0, "iron_mine": 0}
 	var restored_citadels := 0
