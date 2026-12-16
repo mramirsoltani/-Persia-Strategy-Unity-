@@ -125,7 +125,6 @@ func _make_monster_unit(pos: Vector3, index: int) -> Node3D:
 	visual.texture = MONSTER_TEXTURES[index % MONSTER_TEXTURES.size()]
 	visual.pixel_size = 0.00135
 	visual.position.y = 1.0
-	visual.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	visual.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	visual.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	visual.shaded = false
@@ -138,7 +137,6 @@ func _add_enemy_camp_visual() -> void:
 	camp.texture = CAMP_TEXTURES[camp_index]
 	camp.pixel_size = 0.006
 	camp.position = Vector3(0, 3.0, -10.5)
-	camp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	camp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	camp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	camp.shaded = false
