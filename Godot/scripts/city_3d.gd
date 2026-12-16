@@ -879,7 +879,7 @@ func _save_city() -> void:
 			"level": int(building.get_meta("level", 1)),
 			"position": [pos.x, pos.y, pos.z]
 		}
-		if saved_building["kind"] == "gold_mine":
+		if saved_building["kind"] in ["gold_mine", "silver_mine", "iron_mine"]:
 			saved_building["slot"] = int(building.get_meta("slot", 0))
 		snapshot.buildings.append(saved_building)
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -911,7 +911,7 @@ func _load_city() -> bool:
 		if resources.has(key):
 			set(key, maxi(0, int(resources[key])))
 	var restored := 0
-	var restored_gold_mines := 0
+	var restored_mines := {"gold_mine": 0, "silver_mine": 0, "iron_mine": 0}
 	var restored_citadels := 0
 	for entry in saved_buildings:
 		if not (entry is Dictionary):
@@ -920,9 +920,9 @@ func _load_city() -> bool:
 		var raw_position: Variant = entry.get("position", [])
 		if (kind != "citadel" and not BUILDING_COSTS.has(kind)) or not (raw_position is Array) or raw_position.size() != 3:
 			continue
-		if kind != "citadel" and not _is_player_placeable(kind) and kind != "gold_mine":
+		if kind != "citadel" and not BUILDING_COSTS.has(kind):
 			continue
-		if kind == "gold_mine" and restored_gold_mines >= 5:
+		if kind in ["gold_mine", "silver_mine", "iron_mine"] and int(restored_mines[kind]) >= 5:
 			continue
 		if kind == "citadel" and restored_citadels >= 1:
 			continue
@@ -932,22 +932,39 @@ func _load_city() -> bool:
 			clampf(float(raw_position[1]), -5.0, 5.0),
 			clampf(float(raw_position[2]), -60.0, 60.0)
 		)
-		var gold_mine_slot := 0
-		if kind == "gold_mine":
-			gold_mine_slot = int(entry.get("slot", restored_gold_mines + 1))
-		_create_building(kind, pos, level, gold_mine_slot)
+		var mine_slot := 0
+		if kind in ["gold_mine", "silver_mine", "iron_mine"]:
+			mine_slot = int(entry.get("slot", int(restored_mines[kind]) + 1))
+		_create_building(kind, pos, level, mine_slot)
 		restored += 1
-		if kind == "gold_mine":
-			restored_gold_mines += 1
+		if kind in ["gold_mine", "silver_mine", "iron_mine"]:
+			restored_mines[kind] = int(restored_mines[kind]) + 1
 		elif kind == "citadel":
 			restored_citadels += 1
 	if restored == 0:
 		return false
 	if restored_citadels == 0:
 		_create_building("citadel", Vector3(5, 0, -8), 1)
+	_ensure_fifteen_mining_sites(restored_mines)
 	_refresh_build_slots()
 	return true
 
+
+func _ensure_fifteen_mining_sites(existing_counts: Dictionary = {}) -> void:
+	var counts := {"gold_mine": 0, "silver_mine": 0, "iron_mine": 0}
+	for key in counts.keys():
+		counts[key] = int(existing_counts.get(key, 0))
+	for building in buildings:
+		if not is_instance_valid(building):
+			continue
+		var kind := str(building.get_meta("kind", ""))
+		if counts.has(kind) and int(existing_counts.get(kind, -1)) < 0:
+			counts[kind] = int(counts[kind]) + 1
+	var rows := [-14.0, -7.0, 0.0, 7.0, 14.0]
+	var columns := {"gold_mine": 22.0, "silver_mine": 27.0, "iron_mine": 32.0}
+	for kind in ["gold_mine", "silver_mine", "iron_mine"]:
+		for i in range(int(counts[kind]), 5):
+			_create_building(kind, Vector3(float(columns[kind]), 0, rows[i]), 1, i + 1)
 
 ## Online layout synchronization. Server layout wins after the first successful fetch;
 ## an empty new account receives the current local prototype layout once.
@@ -962,7 +979,7 @@ func _current_city_layout() -> Array:
 			"level": int(building.get_meta("level", 1)),
 			"position": [pos.x, pos.y, pos.z]
 		}
-		if entry["kind"] == "gold_mine":
+		if entry["kind"] in ["gold_mine", "silver_mine", "iron_mine"]:
 			entry["slot"] = int(building.get_meta("slot", 0))
 		snapshot.append(entry)
 	return snapshot
@@ -983,8 +1000,9 @@ func _apply_server_city_layout(entries: Array) -> bool:
 		if (kind != "citadel" and not BUILDING_COSTS.has(kind)) or not (raw_position is Array) or raw_position.size() != 3:
 			return false
 		var pos := Vector3(float(raw_position[0]), float(raw_position[1]), float(raw_position[2]))
-		var gold_mine_slot := int(entry.get("slot", 0)) if kind == "gold_mine" else 0
-		_create_building(kind, pos, level, gold_mine_slot)
+		var mine_slot := int(entry.get("slot", 0)) if kind in ["gold_mine", "silver_mine", "iron_mine"] else 0
+		_create_building(kind, pos, level, mine_slot)
+	_ensure_fifteen_mining_sites()
 	_refresh_build_slots()
 	_save_city()
 	return true
