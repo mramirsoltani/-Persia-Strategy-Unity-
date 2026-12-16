@@ -18,7 +18,7 @@ const BUILDING_COSTS := {
 	"gate": {"name":"دروازه", "wood":110, "stone":145},
 	"tower": {"name":"برج دفاعی", "wood":100, "stone":110},
 	"spy_tower": {"name":"برج جاسوسی", "wood":0, "stone":0},
-	"silver_mine": {"name":"معدن نقره", "wood":0, "stone":0},
+	
 	"storehouse": {"name":"انبار", "wood":85, "stone":55},
 	"academy": {"name":"دانشگاه", "wood":160, "stone":130},
 }
@@ -132,7 +132,7 @@ func _process(delta: float) -> void:
 				"lumber": wood += int(b.get_meta("level", 1)) * 3
 				"farm": food += int(b.get_meta("level", 1)) * 3
 				"well": water += int(b.get_meta("level", 1)) * 2
-				"iron_mine": iron += int(b.get_meta("level", 1)) * 2
+				"iron_mine": iron += int(b.get_meta("level", 1)) * 2\n\t\t\t\t"gold_mine": rare_gold += int(b.get_meta("level", 1))
 				"silver_mine": silver += int(b.get_meta("level", 1)) * 2
 		_refresh_hud()
 	if training_queue_units > 0 and training_queue_remaining_seconds > 0:
@@ -482,24 +482,26 @@ func _on_world_map_action(target_type: String, target_id: String, action: String
 	status_label.text = "%s برای %s انتخاب شد؛ اجرای مأموریت پس از اتصال سرور فعال می‌شود." % [action_name, target_id]
 
 func _setup_build_slots() -> void:
-	# 17 empty player plots: five farms, five lumberyards, and seven military camps.
-	# Their positions are grouped by use so the city layout stays readable.
-	var slots := [
-		# Five farm plots (western outer row).
-		Vector3(-22, 0, -14), Vector3(-22, 0, -7), Vector3(-22, 0, 0), Vector3(-22, 0, 7), Vector3(-22, 0, 14),
-		# Five lumber plots (second western row).
-		Vector3(-29, 0, -14), Vector3(-29, 0, -7), Vector3(-29, 0, 0), Vector3(-29, 0, 7), Vector3(-29, 0, 14),
-		# Seven military-tent plots along the southern approach.
-		Vector3(-16, 0, 24), Vector3(-11, 0, 24), Vector3(-6, 0, 24), Vector3(-1, 0, 24),
-		Vector3(4, 0, 24), Vector3(9, 0, 24), Vector3(14, 0, 24)
-	]
+	# 32 fixed plots: 5 farms, 5 lumberyards, 7 military tents, and 15 mines.
+	var slots: Array[Vector3] = []
 	var slot_kinds: Array[String] = []
+	# Farms and lumberyards occupy the west district.
 	for i in range(5):
+		slots.append(Vector3(-22, 0, -14.0 + float(i) * 7.0))
 		slot_kinds.append("farm")
 	for i in range(5):
+		slots.append(Vector3(-29, 0, -14.0 + float(i) * 7.0))
 		slot_kinds.append("lumber")
+	# Seven military tent plots unlock in order from castle level 6 through 12.
 	for i in range(7):
+		slots.append(Vector3(-16.0 + float(i) * 5.0, 0, 24))
 		slot_kinds.append("military_tent")
+	# Three mining rows, five plots per resource type.
+	for mine_kind in ["gold_mine", "silver_mine", "iron_mine"]:
+		var column := 22.0 if mine_kind == "gold_mine" else (27.0 if mine_kind == "silver_mine" else 32.0)
+		for i in range(5):
+			slots.append(Vector3(column, 0, -14.0 + float(i) * 7.0))
+			slot_kinds.append(mine_kind)
 	for i in range(slots.size()):
 		var pos: Vector3 = slots[i]
 		build_slot_positions.append(pos)
@@ -758,7 +760,7 @@ func _gold_mine_count() -> int:
 	return count
 
 func _is_player_placeable(kind: String) -> bool:
-	return kind in ["farm", "lumber", "military_tent"]
+	return kind in ["farm", "lumber", "military_tent", "gold_mine", "silver_mine", "iron_mine"]
 
 func _show_build_menu(pos: Vector3) -> void:
 	if PersiaBackend.is_authenticated():
