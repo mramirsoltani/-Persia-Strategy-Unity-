@@ -19,7 +19,7 @@ Branch: `feature/core-game-rules`
 - No APK was built.
 
 ## Verification
-- GitHub writes succeeded on `feature/core-game-rules`; latest city script commit: `52a0d50277ce97bbdb6f2d57215f6ad63f84aac8`.
+- GitHub writes succeeded on `feature/core-game-rules`; latest city script commit: `af65e4c717dcdcacbe927a0df4961bba50252145`.
 - The building asset directory was fetched from GitHub and contains 19 SVG files.
 - No GitHub Actions workflow run was returned for the latest push commit.
 - `main` was not changed.
