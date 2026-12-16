@@ -547,10 +547,10 @@ func _spawn_initial_city() -> void:
 	_create_building("gate", Vector3(5, 0, 8), 1)
 	_create_building("academy", Vector3(9, 0, 3), 1)
 	_create_building("well", Vector3(-3, 0, 3), 1)
-	_create_building("commanders_hall", Vector3(-11, 0, -11), 1)
-	_create_building("hospital", Vector3(-11, 0, -2), 1)
-	_create_building("siege_workshop", Vector3(20, 0, 7), 1)
-	_create_building("alliance_hall", Vector3(20, 0, -11), 1)
+	_create_building("commanders_hall", Vector3(-5, 0, -6), 1)
+	_create_building("hospital", Vector3(-5, 0, 5), 1)
+	_create_building("siege_workshop", Vector3(15, 0, 5), 1)
+	_create_building("alliance_hall", Vector3(15, 0, -15), 1)
 	# All 32 production plots start empty; existing saved mines are restored in place.
 	for i in range(6):
 		soldiers.append(_make_soldier(Vector3(2.0 + float(i) * 0.45, 0, 1.0)))
@@ -1109,10 +1109,10 @@ func _ensure_fixed_landmarks() -> void:
 		"gate": Vector3(5, 0, 8),
 		"academy": Vector3(9, 0, 3),
 		"well": Vector3(-3, 0, 3),
-		"commanders_hall": Vector3(-11, 0, -11),
-		"hospital": Vector3(-11, 0, -2),
-		"siege_workshop": Vector3(20, 0, 7),
-		"alliance_hall": Vector3(20, 0, -11),
+		"commanders_hall": Vector3(-5, 0, -6),
+		"hospital": Vector3(-5, 0, 5),
+		"siege_workshop": Vector3(15, 0, 5),
+		"alliance_hall": Vector3(15, 0, -15),
 	}
 	for kind in fixed_layout.keys():
 		var exists := false
