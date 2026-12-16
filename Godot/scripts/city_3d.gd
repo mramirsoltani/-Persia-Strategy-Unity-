@@ -601,7 +601,21 @@ func _building_model(root: Node3D, kind: String, level: int) -> void:
 			root.add_child(inst)
 			_add_level_details(root, kind, level, s)
 			return
-	# 2) Procedural fallback
+	# 2) Dedicated transparent isometric building sprite; keep the root selectable in 3D.
+	var sprite_path := "res://assets/buildings/" + kind + ".svg"
+	if ResourceLoader.exists(sprite_path):
+		var texture := load(sprite_path) as Texture2D
+		if texture != null:
+			var sprite := Sprite3D.new()
+			sprite.texture = texture
+			sprite.pixel_size = 0.0045
+			sprite.position = Vector3(0, 1.35, 0)
+			sprite.scale = Vector3.ONE * _model_scale_for(kind)
+			sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+			sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+			root.add_child(sprite)
+			return
+	# 3) Procedural fallback if neither GLB nor dedicated art is present.
 	var h := 1.0 + float(level) * 0.045
 	var fp := 2.2 + float(level) * 0.025
 	var adobe_tier := Color("#ad7850")
