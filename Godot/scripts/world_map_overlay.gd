@@ -69,37 +69,39 @@ func _draw_route_arrow(points: PackedVector2Array, color: Color) -> void:
 		var back := tip - direction * 7.0
 		globe_view.draw_colored_polygon(PackedVector2Array([tip, back + side * 3.5, back - side * 3.5]), color)
 
+func _draw_geo_route(start: Vector2, finish: Vector2, center: Vector2, radius: float, color: Color, width: float) -> void:
+	# Draw only continuous visible-side segments. Never bridge the hidden hemisphere.
+	var segment := PackedVector2Array()
+	for i in range(81):
+		var t := float(i) / 80.0
+		var geo := start.lerp(finish, t)
+		var projected := _project_geo(geo.x, geo.y, center, radius)
+		if projected.visible:
+			segment.append(projected.point)
+		elif segment.size() > 1:
+			globe_view.draw_polyline(segment, color, width, true)
+			if width > 2.0:
+				_draw_route_arrow(segment, color)
+			segment = PackedVector2Array()
+	if segment.size() > 1:
+		globe_view.draw_polyline(segment, color, width, true)
+		if width > 2.0:
+			_draw_route_arrow(segment, color)
+
 func _draw_march_route(route: Dictionary, center: Vector2, radius: float) -> void:
 	if not route.has("start") or not route.has("destination"):
 		return
 	var start: Vector2 = route.start
 	var finish: Vector2 = route.destination
-	var outbound := PackedVector2Array()
-	var inbound := PackedVector2Array()
-	for i in range(41):
-		var t := float(i) / 40.0
-		var geo := start.lerp(finish, t)
-		var p := _project_geo(geo.x, geo.y, center, radius)
-		if p.visible:
-			outbound.append(p.point)
-		var reverse_geo := finish.lerp(start, t)
-		var q := _project_geo(reverse_geo.x, reverse_geo.y, center, radius)
-		if q.visible:
-			inbound.append(q.point)
 	var color := _route_color(route)
-	if outbound.size() > 1:
-		globe_view.draw_polyline(outbound, color, 2.2, true)
-		_draw_route_arrow(outbound, color)
-	if inbound.size() > 1:
-		globe_view.draw_polyline(inbound, color.darkened(0.12), 1.5, true)
-		_draw_route_arrow(inbound, color)
-	# Optional server timestamps animate a small marker out to the target and back.
+	_draw_geo_route(start, finish, center, radius, color, 2.2)
+	_draw_geo_route(finish, start, center, radius, color.darkened(0.12), 1.5)
+	# Optional server timestamps animate a marker along the outbound and return legs.
 	var duration := int(route.get("duration_seconds", 0))
 	if duration > 0 and route.has("started_at"):
 		var elapsed := maxf(0.0, float(Time.get_unix_time_from_system()) - float(route.started_at))
 		var leg_progress := fposmod(elapsed, float(duration) * 2.0) / float(duration)
-		var moving_out := leg_progress <= 1.0
-		var t := leg_progress if moving_out else 2.0 - leg_progress
+		var t := leg_progress if leg_progress <= 1.0 else 2.0 - leg_progress
 		var moving_geo := start.lerp(finish, clampf(t, 0.0, 1.0))
 		var moving_point := _project_geo(moving_geo.x, moving_geo.y, center, radius)
 		if moving_point.visible:
